@@ -3,6 +3,14 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+## [2.1.2] — 2026-12-17 16:44
+
+### Changes since v2.1.1
+
+---
+
+- [Security] Worker AI routes (/summarize, /ask, /tags) now verify the caller's Supabase session (fail-closed; needs SUPABASE_URL/SUPABASE_ANON_KEY Worker secrets - see cloudflare-worker/SETUP.md) so strangers can no longer spend the Anthropic/OpenAI key; the app now sends its session token on those calls
+- [Security] Worker proxy SSRF check rewritten: blocks the whole 172.16-31 range, 169.254.x cloud metadata, CGNAT, 0.x, IPv6 loopback/ULA/link-local, IPv4-mapped IPv6 and numeric/hex IP hosts (was a handful of string prefixes)
 ## [2.1.1] — 2026-12-17 15:44
 
 ### Changes since v2.1.0

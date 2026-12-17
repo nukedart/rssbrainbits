@@ -57,6 +57,14 @@ Change line 23 to your actual domain:
 const ALLOWED_ORIGIN = "https://rss.brainbits.us";
 ```
 
+### 4b. Lock the AI routes to signed-in users (required)
+The POST routes (`/summarize`, `/ask`, `/tags`) verify the caller's Supabase session and fail closed (503) if this isn't configured:
+```bash
+npx wrangler secret put SUPABASE_URL        # same value as VITE_SUPABASE_URL
+npx wrangler secret put SUPABASE_ANON_KEY   # same value as VITE_SUPABASE_ANON_KEY
+```
+Deploy the web app (which sends the session token) **before** deploying this Worker version.
+
 ### 5. Re-deploy after adding secrets
 If you used the Dashboard, just re-paste `worker.js` after any edits.
 If you used Wrangler: `npx wrangler deploy`

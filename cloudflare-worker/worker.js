@@ -8,6 +8,8 @@
  * Secrets (set via `wrangler secret put` or Dashboard):
  *   ANTHROPIC_API_KEY    → for Claude Haiku summarization
  *   OPENAI_API_KEY       → for GPT-4o-mini summarization
+ *   SUPABASE_URL, SUPABASE_ANON_KEY → verify the caller's Supabase session on POST routes
+ *                          (fails closed; set ALLOW_UNAUTHENTICATED=true to disable, not recommended)
  *
  * Free tier: 100,000 requests/day, 10ms CPU/request — plenty for RSS.
  *
@@ -22,6 +24,8 @@
  * in your GitHub repo secrets and .env.local
  */
 
+import { isPrivateHost, authenticate } from "./security.js";
+
 const ALLOWED_ORIGIN = "https://rss.brainbits.us"; // your app domain
 
 // Content types we'll actually proxy (RSS, XML, HTML for discovery)
@@ -35,6 +39,16 @@ export default {
     // ── CORS preflight ───────────────────────────────────────
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: corsHeaders(origin) });
+    }
+
+    // ── AI routes require a signed-in Feedbox user ───────────
+    if (request.method === "POST" && ["/summarize", "/ask", "/tags"].includes(url.pathname)) {
+      const auth = await authenticate(request, env);
+      if (!auth.ok) {
+        return new Response(JSON.stringify({ error: auth.error }), {
+          status: auth.status, headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
+        });
+      }
     }
 
     // ── Route: POST /summarize ───────────────────────────────
@@ -280,15 +294,7 @@ async function handleProxy(request, env, origin, url) {
   }
 
   // Block private/internal IPs (SSRF protection)
-  const host = targetUrl.hostname;
-  if (
-    host === "localhost" ||
-    host === "127.0.0.1" ||
-    host.startsWith("192.168.") ||
-    host.startsWith("10.") ||
-    host.startsWith("172.16.") ||
-    host.endsWith(".local")
-  ) {
+  if (isPrivateHost(targetUrl.hostname)) {
     return new Response("Private addresses not allowed", { status: 400 });
   }
 

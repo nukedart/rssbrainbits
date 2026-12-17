@@ -951,6 +951,16 @@ export async function discoverFeed(pageUrl) {
 const WORKER_BASE = import.meta.env.VITE_PROXY_URL || null;
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || null;
 
+// The Worker's AI routes verify the caller's Supabase session.
+async function workerHeaders() {
+  const h = { "Content-Type": "application/json" };
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data?.session?.access_token) h.Authorization = `Bearer ${data.session.access_token}`;
+  } catch { /* unauthenticated */ }
+  return h;
+}
+
 // Summarize via Supabase Edge Function — provider + API keys come from admin panel (app_config / app_secrets).
 // Falls back to Cloudflare Worker if the edge function is unavailable.
 export async function summarizeContent(text, title, style = "keypoints") {
@@ -966,7 +976,7 @@ export async function summarizeContent(text, title, style = "keypoints") {
       try {
         const res = await fetch(`${WORKER_BASE}/summarize`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: await workerHeaders(),
           body: JSON.stringify({ text: text.slice(0, 6000), title: title || "Untitled", style, provider: getAiProvider() }),
         });
         if (!res.ok) throw new Error(await res.text());
@@ -983,7 +993,7 @@ export async function askQuestion(text, title, question) {
   if (!WORKER_BASE) throw new Error("AI features require the Cloudflare Worker — set VITE_PROXY_URL.");
   const res = await fetch(`${WORKER_BASE}/ask`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: await workerHeaders(),
     body: JSON.stringify({ text: text.slice(0, 6000), title: title || "Untitled", question }),
   });
   if (!res.ok) throw new Error(await res.text());
@@ -996,7 +1006,7 @@ export async function lookupTerm(term) {
   try {
     const res = await fetch(`${WORKER_BASE}/ask`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await workerHeaders(),
       body: JSON.stringify({ text: "", title: "", question: `Define or explain the following in 2 clear sentences. Be concise: "${term.slice(0, 400)}"` }),
     });
     if (!res.ok) return null;
@@ -1010,7 +1020,7 @@ export async function translateText(text, title) {
   try {
     const res = await fetch(`${WORKER_BASE}/ask`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await workerHeaders(),
       body: JSON.stringify({
         text: text.slice(0, 7000),
         title: title || "",
@@ -1028,7 +1038,7 @@ export async function suggestTags(text, title) {
   try {
     const res = await fetch(`${WORKER_BASE}/tags`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await workerHeaders(),
       body: JSON.stringify({ text: text.slice(0, 2000), title: title || "Untitled" }),
     });
     if (!res.ok) return [];
