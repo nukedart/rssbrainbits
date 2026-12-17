@@ -58,3 +58,4 @@ Each row is one `/iterate` run. Token costs are for the full Claude Code session
 | 2026-10-17 | v[next] | UX | Inbox Saved filter tab; larger bottom-nav icons/pill | `InboxPage.jsx:1555`, `BottomNav.jsx` | — |
 | 2026-10-18 | v[next] | Feature | Tag management, bulk highlights export, onboarding loop step, radius polish, Obsidian YAML escaping (orchestrated: 4 Sonnet workers, diffs reviewed) | `CardsPage.jsx`, `SecondaryPages.jsx`, `Onboarding.jsx`, `exportUtils.js` | — |
 | 2026-10-18 | v[next] | UX | Inbox: Unread is top-level list, Saved fix, tabs reordered + compact (34px) | `InboxPage.jsx:1065,1555` | — |
+| 2026-12-16 | v[next] | Feature | Reeder Phase 1 on branch `feature/reeder-phase1` (not merged/pushed): Media Session controls, sticky "N new" pill, header tap-to-top, extra shortcuts, long-press/right-click item menu | `mediaSession.js`, `PodcastPlayer.jsx`, `ItemContextMenu.jsx`, `InboxPage.jsx`, `Sidebar.jsx` | — |

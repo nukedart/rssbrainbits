@@ -5,6 +5,7 @@ import { useState, useRef, useEffect } from "react";
 import { useTheme } from "../hooks/useTheme";
 import { useBreakpoint } from "../hooks/useBreakpoint";
 import { SHAPE } from "../lib/tokens";
+import { bindMediaSession } from "../lib/mediaSession";
 
 const RATES    = [1, 1.25, 1.5, 1.75, 2];
 const SKIP_BCK = 15;
@@ -411,6 +412,17 @@ export default function PodcastPlayer({ item, queue = [], onNext, onPlayFromQueu
       audio.removeEventListener("error",          onError);
     };
   }, [item?.audioUrl]);
+
+  // Lock-screen / Control Center / media-key controls (Media Session API)
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !item?.audioUrl) return;
+    return bindMediaSession({
+      audio, item, skipBack: SKIP_BCK, skipFwd: SKIP_FWD,
+      getHasNext: () => (queueRef.current?.length || 0) > 0,
+      onNext: () => onNextRef.current?.(),
+    });
+  }, [item?.audioUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // RAF loop for mini-bar progress strip — throttled to 500ms
   useEffect(() => {

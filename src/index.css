@@ -187,3 +187,8 @@ button { transition: opacity .12s, background .12s, color .12s, border-color .12
     scroll-behavior: auto !important;
   }
 }
+
+/* Feed rows: on touch, a long-press opens the item menu — suppress the OS text-selection / link callout that would fight it. */
+@media (pointer: coarse) {
+  .fb-row-press { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}

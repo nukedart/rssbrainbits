@@ -3,6 +3,13 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+- [Feature] Podcasts: lock-screen, Control Center, headset and media-key controls via the Media Session API (play/pause, skip back 15s / forward 30s, scrub, next in queue, episode title and artwork)
+- [UX] Inbox: the "new articles" bar is now a small sticky "↑ N new" pill that only appears when items arrived above your scrolled reading position, and clears itself when you reach the top
+- [UX] Inbox: tapping the header (title or empty header space) scrolls the list to the top
+- [Feature] Inbox: keyboard shortcuts G (top), V (open original), X (select), Shift+A (mark all read), Shift+R (refresh), ? (shortcut list)
+- [Fix] Inbox: keyboard shortcuts no longer fire on Cmd/Ctrl/Alt chords (Cmd+R in the reader toggled read; Cmd+A opened Add feed), and J/K now advance the cursor repeatedly in the list
+- [UX] Inbox: long-press (touch) or right-click (desktop) on an item opens an actions menu - read/unread, bookmark, read later, play episode, open original, copy link, share, select. Multi-select is now reached via "Select…" in that menu (or X); long-press no longer starts it directly
+
 ## [2.1.0] — 2026-10-18 08:58
 
 ### Changes since v2.0.1

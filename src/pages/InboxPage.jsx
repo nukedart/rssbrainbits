@@ -16,6 +16,7 @@ import { checkLimit } from "../lib/plan";
 import { useBreakpoint } from "../hooks/useBreakpoint.js";
 import { useBackButtonClose } from "../hooks/useBackButtonClose.js";
 import SearchBar from "../components/SearchBar";
+import ItemContextMenu from "../components/ItemContextMenu";
 const MobileSearchOverlay = lazy(() => import("../components/MobileSearchOverlay"));
 import { track } from "../lib/analytics";
 import { SHAPE } from "../lib/tokens";
@@ -112,6 +113,7 @@ const FeedItemRow = memo(function FeedItemRow({
   withDataUrl, alsoSetCursor, handlersRef,
 }) {
   const handleClick = useCallback(() => {
+    if (handlersRef.current.consumeLongPressClick()) return;
     if (multiSelectMode) { handlersRef.current.toggleSelectUrl(item.url); return; }
     const i = handlersRef.current.indexOfUrl(item.url); // read lazily so the callback survives list shifts
     if (i < 0) return;
@@ -125,17 +127,21 @@ const FeedItemRow = memo(function FeedItemRow({
     if (isRead) handlersRef.current.handleMarkUnread(item.url);
     else handlersRef.current.handleMarkRead(item.url);
   }, [isRead, item.url, handlersRef]);
-  const handlePointerDown = useCallback(() => handlersRef.current.startLongPress(item.url), [item.url, handlersRef]);
+  const handlePointerDown = useCallback((e) => handlersRef.current.startLongPress(item, e), [item, handlersRef]);
+  const handlePointerMove = useCallback((e) => handlersRef.current.moveLongPress(e), [handlersRef]);
   const handlePointerEnd = useCallback(() => handlersRef.current.cancelLongPress(), [handlersRef]);
+  const handleContextMenu = useCallback((e) => handlersRef.current.openItemMenu(item, e), [item, handlersRef]);
   const handlePlayPodcast = useCallback(() => handlersRef.current.handlePlayPodcast(item), [item, handlersRef]);
 
   return (
     <div {...(withDataUrl ? { "data-url": item.url } : {})}
+      className="fb-row-press"
       style={{ contentVisibility: "auto", containIntrinsicSize: "auto 110px" }}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerEnd}
-      onPointerMove={handlePointerEnd}
+      onPointerMove={handlePointerMove}
       onPointerCancel={handlePointerEnd}
+      onContextMenu={handleContextMenu}
     >
       <FeedItem item={item} viewMode={viewMode} cardSize={cardSize}
         isSelected={isSelected} isRead={isRead} isSaved={isSaved}
@@ -260,6 +266,10 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
   const [multiSelectMode, setMultiSelectMode] = useState(false);
   const [selectedUrls, setSelectedUrls]       = useState(new Set());
   const longPressTimerRef = useRef(null);
+  const longPressFiredRef = useRef(false);   // the press that just opened the menu must not also "click" the row
+  const pressStartRef     = useRef({ x: 0, y: 0 });
+  const [ctxMenu, setCtxMenu] = useState(null); // { item, x, y } — long-press / right-click menu
+  const [scrolledAway, setScrolledAway] = useState(false); // list scrolled past the top → "N new" pill may show
   const [interestKeywords, setInterestKeywords] = useState(() => {
     try { return JSON.parse(lsGet("fb-interest-kw") || "[]"); } catch { return []; }
   });
@@ -432,15 +442,21 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
 
       // Merges are buffered and flushed with a trailing throttle so a refresh of N feeds
       // does a handful of sort+render passes instead of N.
+      const seenFresh = new Set(); // fresh URLs already handled this run (counted or seen at top)
       function flush() {
         clearTimeout(flushTimer); flushTimer = null;
         if (stale() || !dirty) return;
         dirty = false;
         const sorted = [...itemMap.values()].sort((a, b) => b._ts - a._ts);
         if (prevItemUrlsRef.current.size > 0) {
-          const freshUrls = sorted.filter(i => !prevItemUrlsRef.current.has(i.url) && !newItemUrlsRef.current.has(i.url)).map(i => i.url);
-          freshUrls.forEach(u => newItemUrlsRef.current.add(u));
-          if (freshUrls.length > 0) setNewArticleCount(n => n + freshUrls.length);
+          const freshUrls = sorted.filter(i => !prevItemUrlsRef.current.has(i.url) && !newItemUrlsRef.current.has(i.url) && !seenFresh.has(i.url)).map(i => i.url);
+          freshUrls.forEach(u => seenFresh.add(u));
+          // At the top the new rows are simply visible — only count what lands above a scrolled reading position.
+          const scrolled = (listRef.current?.scrollTop ?? 0) >= 40;
+          if (scrolled && freshUrls.length > 0) {
+            freshUrls.forEach(u => newItemUrlsRef.current.add(u));
+            setNewArticleCount(n => n + freshUrls.length);
+          }
         }
         startTransition(() => { setAllItems(sorted); setLoadingItems(false); });
       }
@@ -680,7 +696,9 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
   useEffect(() => {
     function onKey(e) {
       // Don't fire when typing in an input
-      if (["INPUT","TEXTAREA","SELECT"].includes(e.target.tagName)) return;
+      if (["INPUT","TEXTAREA","SELECT"].includes(e.target.tagName) || e.target.isContentEditable) return;
+      // Leave browser/OS chords alone (⌘R reload, ⌘A select all…) and stand down while the item menu is open.
+      if (e.metaKey || e.ctrlKey || e.altKey || ctxMenu) return;
 
       switch (e.key) {
         case "j": case "ArrowDown":
@@ -738,12 +756,39 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
         case "a":
           setShowAdd(true);
           break;
+        // ── Reeder-style additions ──
+        case "A": // Shift+A — mark everything in view as read
+          if (!openItem) handleMarkAllRead();
+          break;
+        case "R": // Shift+R — refresh all feeds
+          handleRefreshAll();
+          break;
+        case "v": { // open the original page in a new tab
+          const target = openItem || (cursorIdx >= 0 ? baseItems[cursorIdx] : null);
+          if (target?.url) window.open(target.url, "_blank", "noopener,noreferrer");
+          break;
+        }
+        case "x": // toggle selection on the cursor row (enters multi-select)
+          if (!openItem && cursorIdx >= 0 && baseItems[cursorIdx]) {
+            if (!multiSelectMode) startMultiSelectWith(baseItems[cursorIdx].url);
+            else toggleSelectUrl(baseItems[cursorIdx].url);
+          }
+          break;
+        case "g": case "Home": // jump to top
+          if (openItem) break;
+          e.preventDefault();
+          setCursorIdx(0);
+          scrollListToTop();
+          break;
+        case "?":
+          window.dispatchEvent(new CustomEvent("fb-show-shortcuts"));
+          break;
         default: break;
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [openIdx, openItem, baseItems, readUrls]);
+  }, [openIdx, openItem, baseItems, readUrls, cursorIdx, ctxMenu, multiSelectMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     function onMarkFeedRead(e) {
@@ -892,19 +937,51 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
     showToast(`✓ ${urlsToMark.length} marked read`);
   }
 
-  function startLongPress(url) {
+  // Long-press (touch/pen) opens the item menu; right-click does the same on desktop.
+  // Multi-select is still one tap away via the menu's "Select…" (or the `x` key).
+  function startLongPress(item, e) {
     clearTimeout(longPressTimerRef.current);
+    longPressFiredRef.current = false;
+    if (multiSelectMode || e?.pointerType === "mouse") return;
+    const x = e?.clientX ?? 0, y = e?.clientY ?? 0;
+    pressStartRef.current = { x, y };
     longPressTimerRef.current = setTimeout(() => {
       try { navigator.vibrate?.(30); } catch {}
-      setMultiSelectMode(true);
-      setSelectedUrls(new Set([url]));
+      longPressFiredRef.current = true;
+      setCtxMenu({ item, x, y });
     }, 500);
   }
+  // Ignore finger jitter; only a real drag (scroll/swipe) cancels the press.
+  function moveLongPress(e) {
+    const dx = (e?.clientX ?? 0) - pressStartRef.current.x, dy = (e?.clientY ?? 0) - pressStartRef.current.y;
+    if (dx * dx + dy * dy > 100) clearTimeout(longPressTimerRef.current);
+  }
   function cancelLongPress() { clearTimeout(longPressTimerRef.current); }
+  function consumeLongPressClick() {
+    if (!longPressFiredRef.current) return false;
+    longPressFiredRef.current = false;
+    return true;
+  }
+  function openItemMenu(item, e) {
+    e.preventDefault(); // suppress the browser's own menu (Android long-press fires this too)
+    if (multiSelectMode) return;
+    clearTimeout(longPressTimerRef.current);
+    setCtxMenu(prev => prev || { item, x: e.clientX, y: e.clientY });
+  }
+  function copyItemLink(item) {
+    const done = () => showToast("Link copied");
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(item.url).then(done, () => showToast("Couldn't copy link"));
+    else showToast("Couldn't copy link");
+  }
+  function scrollListToTop() {
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    listRef.current?.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+  }
   function toggleSelectUrl(url) {
     setSelectedUrls(prev => { const n = new Set(prev); n.has(url) ? n.delete(url) : n.add(url); return n; });
   }
   function cancelMultiSelect() { setMultiSelectMode(false); setSelectedUrls(new Set()); }
+  function startMultiSelectWith(url) { setMultiSelectMode(true); setSelectedUrls(new Set([url])); }
   function handleBulkMarkRead() {
     const urls = [...selectedUrls];
     urls.forEach(u => handleMarkRead(u));
@@ -1208,6 +1285,9 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
   handlersRef.current.handleMarkUnread = handleMarkUnread;
   handlersRef.current.startLongPress   = startLongPress;
   handlersRef.current.cancelLongPress  = cancelLongPress;
+  handlersRef.current.moveLongPress    = moveLongPress;
+  handlersRef.current.consumeLongPressClick = consumeLongPressClick;
+  handlersRef.current.openItemMenu     = openItemMenu;
   handlersRef.current.setCursorIdx     = setCursorIdx;
   handlersRef.current.handlePlayPodcast = handlePlayPodcast;
 
@@ -1218,8 +1298,14 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
       {/* ── Article list ── */}
       <div style={{ flex: !isMobile && openItem ? (threePane ? "0 0 400px" : `0 0 ${isTablet ? 280 : 420}px`) : 1, display: "flex", flexDirection: "column", minWidth: 0, overflow: "hidden", background: T.bg, transition: "flex .2s ease", ...(!isMobile && openItem ? { borderRight: `1px solid ${T.border}` } : {}) }}>
 
-        {/* Header — large title + quiet icon actions */}
-        <div style={{ padding: isMobile ? "calc(env(safe-area-inset-top, 0px) + 40px) 12px 4px 16px" : (threePane ? "20px 16px 4px" : "32px max(20px, calc((100% - 720px) / 2)) 4px"), background: T.bg, display: "flex", alignItems: "flex-start", gap: isMobile ? 2 : 4, flexShrink: 0, flexWrap: threePane ? "wrap" : "nowrap", minWidth: 0 }}>
+        {/* Header — large title + quiet icon actions. Tapping the empty header or the title jumps to the top. */}
+        <div
+          onClick={e => {
+            const t = e.target;
+            if (t.closest("button,a,input,select,textarea,[role=button],[role=menu]")) return;
+            if (t === e.currentTarget || t.closest("[data-scroll-top]")) scrollListToTop();
+          }}
+          style={{ padding: isMobile ? "calc(env(safe-area-inset-top, 0px) + 40px) 12px 4px 16px" : (threePane ? "20px 16px 4px" : "32px max(20px, calc((100% - 720px) / 2)) 4px"), background: T.bg, display: "flex", alignItems: "flex-start", gap: isMobile ? 2 : 4, flexShrink: 0, flexWrap: threePane ? "wrap" : "nowrap", minWidth: 0 }}>
 
           {/* Title + unread badge + error badge — hidden when desktop search open */}
           {(!searchOpen || isMobile) && (
@@ -1240,7 +1326,7 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M10 3L5 8l5 5"/></svg>
                 </button>
               )}
-              <div style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
+              <div data-scroll-top style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
                 <div style={{ fontSize: isMobile && activeSource !== "all" ? 28 : threePane ? 24 : 36, fontWeight: 600, lineHeight: 1.1, color: T.text, letterSpacing: "-0.02em", overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
                   {activeFeedName}
                 </div>
@@ -1577,6 +1663,9 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
           onScroll={e => {
             lastScrollRef.current = Date.now();
             const el = e.currentTarget;
+            const away = el.scrollTop >= 40;
+            setScrolledAway(prev => prev === away ? prev : away);
+            if (!away && newItemUrlsRef.current.size > 0) { newItemUrlsRef.current = new Set(); setNewArticleCount(0); }
             if (scrollSaveTimer.current) clearTimeout(scrollSaveTimer.current);
             scrollSaveTimer.current = setTimeout(() => sessionStorage.setItem(scrollKey, el.scrollTop), 150);
             if (isMobile) {
@@ -1613,24 +1702,24 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
             </div>
           )}
 
-          {/* New articles banner — shown after a background refresh detects new items */}
-          {newArticleCount > 0 && !loadingItems && (
-            <button
-              onClick={() => { newItemUrlsRef.current = new Set(); setNewArticleCount(0); listRef.current?.scrollTo({ top: 0, behavior: "smooth" }); }}
-              style={{
-                width: "100%", border: "none", background: T.accent, color: T.accentText,
-                padding: "10px 16px", cursor: "pointer", fontFamily: "inherit",
-                fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center",
-                justifyContent: "center", gap: 7, transition: "opacity .15s",
-              }}
-              onMouseEnter={e => e.currentTarget.style.opacity = "0.88"}
-              onMouseLeave={e => e.currentTarget.style.opacity = "1"}
-            >
-              <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M6 10V2M2 6l4-4 4 4"/>
-              </svg>
-              {newArticleCount} new article{newArticleCount !== 1 ? "s" : ""} — scroll to top
-            </button>
+          {/* "N new" pill — sticky, only while scrolled below items that arrived above the reading position */}
+          {newArticleCount > 0 && scrolledAway && !loadingItems && (
+            <div style={{ position: "sticky", top: 10, height: 0, zIndex: 20, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
+              <button
+                onClick={() => { newItemUrlsRef.current = new Set(); setNewArticleCount(0); scrollListToTop(); }}
+                aria-label={`${newArticleCount} newer article${newArticleCount !== 1 ? "s" : ""} — jump to top`}
+                style={{
+                  pointerEvents: "auto", flexShrink: 0, alignSelf: "flex-start",
+                  display: "flex", alignItems: "center", gap: 6, height: 32, padding: "0 14px",
+                  border: "none", borderRadius: SHAPE.radiusPill, background: T.accent, color: T.accentText,
+                  boxShadow: "0 4px 14px rgba(0,0,0,.22)", cursor: "pointer", fontFamily: "inherit",
+                  fontSize: 13, fontWeight: 600, WebkitTapHighlightColor: "transparent", animation: "fadeIn .18s ease",
+                }}
+              >
+                <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 10V2M2 6l4-4 4 4"/></svg>
+                {newArticleCount} new
+              </button>
+            </div>
           )}
 
           {showFeedPicker && (
@@ -1981,6 +2070,22 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
           </div>
         </div>
       )}
+      {ctxMenu && (() => {
+        const it = ctxMenu.item;
+        return (
+          <ItemContextMenu
+            menu={ctxMenu} isMobile={isMobile}
+            isRead={readUrls.has(it.url)} isSaved={savedUrls.has(it.url)}
+            onClose={() => setCtxMenu(null)}
+            onToggleRead={() => (readUrls.has(it.url) ? handleMarkUnread(it.url) : handleMarkRead(it.url))}
+            onToggleSave={() => handleSaveItem(it)}
+            onReadLater={() => handleReadLater(it)}
+            onPlay={() => handlePlayPodcast(it)}
+            onSelect={() => startMultiSelectWith(it.url)}
+            onCopyLink={() => copyItemLink(it)}
+          />
+        );
+      })()}
       {/* Bulk select action bar */}
       {multiSelectMode && (
         <div style={{

@@ -31,8 +31,9 @@ const Icons = {
 };
 
 const SHORTCUTS = [
-  ["J / K","Navigate"],["O","Open"],["R","Read/unread"],
-  ["/","Search"],["L","Read later"],["S","Save"],["A","Add feed"],["Esc","Close"],
+  ["J / K","Next / previous"],["G","Jump to top"],["O","Open"],["V","Open original"],
+  ["M","Read/unread"],["⇧A","Mark all read"],["⇧R","Refresh"],["X","Select"],
+  ["L","Read later"],["S","Save"],["/","Search"],["A","Add feed"],["?","Shortcuts"],["Esc","Close"],
 ];
 
 // ── Feed favicon helper ───────────────────────────────────────
@@ -410,6 +411,13 @@ export default function Sidebar({ active, onNavigate, unreadCount=0, dueCount=0,
     } catch { return new Set(); }
   });
   const shortcutsRef = useRef(null);
+
+  // `?` from the Inbox key handler
+  useEffect(() => {
+    const open = () => setShortcutsOpen(v => !v);
+    window.addEventListener("fb-show-shortcuts", open);
+    return () => window.removeEventListener("fb-show-shortcuts", open);
+  }, []);
 
   useEffect(() => {
     if (!shortcutsOpen) return;
