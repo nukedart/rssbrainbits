@@ -3,6 +3,17 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+## [2.1.1] — 2026-12-17 15:44
+
+### Changes since v2.1.0
+- Perf: faster article loading, saved articles stored on-device
+- Saved: rebuild as a single Feedly/Reeder-style reader list
+- Inbox: compact pill buttons for Unread / Saved / All filter
+- Reeder Phase 1: media session, new-items pill, header tap-to-top, shortcuts, item menu
+
+---
+
+- [Feature] Share Target: once the PWA is installed, "Feedbox" appears in the phone/desktop share sheet; sharing a link from any app saves it to Saved (and caches it offline) and opens the Saved page. Handles apps that put the link in the text field and ignores non-http(s) links
 - [Perf] Articles: the Cloudflare Worker is now tried first (with an immediate second attempt if the first stalls or fails) and the three public proxies are only used if it is still silent after 2.5s. Before, every article open and every feed refresh raced all four, and a single Worker hiccup meant waiting out the slowest dead proxy (up to 10s) before an error. Also stops sending every article URL you read to three third-party services in the normal case
 - [Perf] Reader: the reader UI and Readability chunks are warmed when the browser is idle after the Inbox paints, so the first article open no longer downloads them cold
 - [Feature] Saved: saved and read-later articles are now stored on the device and never expire (they used to be swept after 7 days like any cache). They open instantly (~1ms from IndexedDB instead of a network round trip) and work offline; articles you had already saved are backfilled the next time you open Saved

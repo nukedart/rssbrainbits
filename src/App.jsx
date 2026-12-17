@@ -8,7 +8,9 @@ import { useBreakpoint } from "./hooks/useBreakpoint.js";
 import { useBackButtonClose } from "./hooks/useBackButtonClose.js";
 import { getSmartFeeds, addSmartFeed, updateSmartFeed, deleteSmartFeed,
          getFolders, addFolder, updateFolder, deleteFolder, setFeedFolder,
-         getFeeds, addFeed, deleteFeed, markAllRead } from "./lib/supabase";
+         getFeeds, addFeed, deleteFeed, markAllRead, saveItem } from "./lib/supabase";
+import { saveArticleOffline } from "./lib/fetchers.js";
+import { parseSharedUrl } from "./lib/shareTarget.js";
 import { getCachedFeed } from "./lib/feedCache.js";
 import { loadStartup, saveStartup } from "./lib/startupCache.js";
 import { checkLimit } from "./lib/plan";
@@ -132,6 +134,18 @@ function AppShell() {
       return next;
     });
   }
+
+  // ── Web Share Target: save a URL shared from the OS share sheet ─
+  useEffect(() => {
+    if (!user?.id) return;
+    const shared = parseSharedUrl(window.location.search);
+    if (!shared) return;
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    setPage("readlater");
+    saveItem(user.id, { url: shared.url, title: shared.title, source: shared.source })
+      .then(() => saveArticleOffline(shared.url).catch(() => {}))
+      .catch(() => {});
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const PAGE_TITLES = { inbox: "Inbox", today: "Today", cards: "Cards", notes: "Cards", review: "Review", readlater: "Saved", stats: "Stats", settings: "Settings", analytics: "Analytics", history: "History", "manage-feeds": "Manage Feeds" };
