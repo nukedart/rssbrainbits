@@ -32,15 +32,36 @@ export async function getOfflineArticle(url) {
   } catch { return null; }
 }
 
-export async function setOfflineArticle(url, content) {
+// Pure: should the 7-day sweep delete this record? Pinned (saved) articles never expire.
+export function shouldPrune(record, cutoff) {
+  return !record?.pinned && (record?.cachedAt ?? 0) <= cutoff;
+}
+
+// `pinned` true/false sets the flag; undefined preserves whatever the stored record had
+// (a re-fetch of a saved article must not silently unpin it).
+export async function setOfflineArticle(url, content, { pinned } = {}) {
   try {
     const db = await openDB();
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).put({ ...content, url, cachedAt: Date.now() });
+      const store = tx.objectStore(STORE);
+      const g = store.get(url);
+      g.onsuccess = () => {
+        const prev = g.result;
+        store.put({ ...content, url, cachedAt: Date.now(), pinned: pinned ?? prev?.pinned ?? false });
+      };
       tx.oncomplete = () => resolve();
       tx.onerror    = () => reject(tx.error);
     });
+  } catch { /* best-effort */ }
+}
+
+export const pinOfflineArticle = (url, content) => setOfflineArticle(url, content, { pinned: true });
+
+export async function unpinOfflineArticle(url) {
+  try {
+    const rec = await getOfflineArticle(url);
+    if (rec?.pinned) await setOfflineArticle(url, rec, { pinned: false });
   } catch { /* best-effort */ }
 }
 
@@ -54,7 +75,7 @@ export async function pruneOldOfflineArticles() {
       const req   = store.index("cachedAt").openCursor(IDBKeyRange.upperBound(cutoff));
       req.onsuccess = (e) => {
         const cursor = e.target.result;
-        if (cursor) { cursor.delete(); cursor.continue(); } else resolve();
+        if (cursor) { if (shouldPrune(cursor.value, cutoff)) cursor.delete(); cursor.continue(); } else resolve();
       };
       req.onerror = () => resolve();
     });

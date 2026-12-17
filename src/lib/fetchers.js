@@ -2,7 +2,8 @@
 import { getCachedFeed, setCachedFeed } from "./feedCache.js";
 import { getAiProvider } from "./apiKeys.js";
 import { supabase } from "./supabase.js";
-import { getOfflineArticle, setOfflineArticle } from "./offlineCache.js";
+import { getOfflineArticle, setOfflineArticle, pinOfflineArticle, unpinOfflineArticle } from "./offlineCache.js";
+import { hedgedRace } from "./hedgedRace.js";
 // Readability is loaded lazily inside fetchArticleContent to keep the initial bundle lean.
 
 // Own Cloudflare Worker proxy — fast, free, private, no rate limits.
@@ -57,56 +58,59 @@ async function fetchWithTimeout(url, ms = TIMEOUT_MS) {
   }
 }
 
+// How long the Worker gets before the public proxies are also tried. In the happy
+// path (Worker answers in well under this) the public proxies are never contacted,
+// which is faster for feed refreshes (1 request instead of 4) and keeps the URLs the
+// user reads from being sent to three third-party services.
+const OWN_HEDGE_MS = 2500;      // Worker still silent after this → also try the public proxies
+const OWN_RETRY_MS = 1500;      // Worker attempt #2 starts at once if #1 fails, or after this if #1 is slow
+const OWN_TIMEOUT_MS = 4000;
+const FALLBACK_TIMEOUT_MS = 6000;
+
+async function viaOwnProxy(enc) {
+  const res = await fetchWithTimeout(OWN_PROXY + enc, OWN_TIMEOUT_MS);
+  if (!res.ok) throw new Error(`own-proxy ${res.status}`);
+  const text = await res.text();
+  if (!text?.trim() || looksLikeBlockPage(text)) throw new Error("own-proxy blocked");
+  return text;
+}
+
 async function proxiedFetch(targetUrl) {
   const enc = encodeURIComponent(targetUrl);
 
-  const contestants = [];
+  // The Worker occasionally stalls or fails its first request (upstream hiccup) and answers an
+  // immediate second one in ~0.3s. Race two attempts against our own Worker rather than waiting
+  // out the first one's timeout.
+  const primary = OWN_PROXY
+    ? () => hedgedRace(() => viaOwnProxy(enc), [() => viaOwnProxy(enc)], OWN_RETRY_MS, "own-proxy failed")
+    : null;
 
-  // ── Own Cloudflare Worker — race it alongside the public proxies ──
-  // Uses a shorter 4s timeout so a downed Worker drops out of the race
-  // fast instead of gating the fallbacks behind a sequential 4s wait.
-  if (OWN_PROXY) {
-    contestants.push(
-      fetchWithTimeout(OWN_PROXY + enc, 4000).then(async res => {
-        if (!res.ok) throw new Error(`own-proxy ${res.status}`);
-        const text = await res.text();
-        if (!text?.trim() || looksLikeBlockPage(text)) throw new Error("own-proxy blocked");
-        return text;
-      })
-    );
-  }
-
-  // ── Public proxies — race all three as fallback ───────────
-  const p1 = fetchWithTimeout(PROXY_PRIMARY + enc, TIMEOUT_MS)
-    .then(async res => {
+  const fallbacks = [
+    async () => {
+      const res = await fetchWithTimeout(PROXY_PRIMARY + enc, FALLBACK_TIMEOUT_MS);
       if (!res.ok) throw new Error(`corsproxy ${res.status}`);
       const text = await res.text();
       if (!text?.trim() || text.includes("Access denied") || text.includes("blocked")) throw new Error("corsproxy blocked");
       return text;
-    });
-
-  const p2 = fetchWithTimeout(PROXY_FALLBACK + enc, TIMEOUT_MS)
-    .then(async res => {
+    },
+    async () => {
+      const res = await fetchWithTimeout(PROXY_FALLBACK + enc, FALLBACK_TIMEOUT_MS);
       if (!res.ok) throw new Error(`allorigins ${res.status}`);
       const json = await res.json();
       if (!json?.contents?.trim()) throw new Error("allorigins empty");
       return json.contents;
-    });
-
-  const p3 = fetchWithTimeout(PROXY_THIRD + enc, TIMEOUT_MS)
-    .then(async res => {
+    },
+    async () => {
+      const res = await fetchWithTimeout(PROXY_THIRD + enc, FALLBACK_TIMEOUT_MS);
       if (!res.ok) throw new Error(`codetabs ${res.status}`);
       const text = await res.text();
       if (!text?.trim()) throw new Error("codetabs empty");
       return text;
-    });
+    },
+  ];
 
-  contestants.push(p1, p2, p3);
-
-  const result = await Promise.any(contestants).catch(() => {
-    throw new Error("Could not reach this feed. The site may block external requests or the URL may have changed.");
-  });
-  return result;
+  return hedgedRace(primary, fallbacks, OWN_HEDGE_MS,
+    "Could not reach this feed. The site may block external requests or the URL may have changed.");
 }
 
 // ── YouTube Transcript ────────────────────────────────────────
@@ -654,6 +658,51 @@ export async function preCacheArticles(items) {
     }
   } finally {
     _precaching = false;
+  }
+}
+
+// ── Saved articles: keep the text on the device ───────────────
+// Saved items are pinned in the IndexedDB article cache: they skip the 7-day sweep, so
+// they open instantly and work offline. Text and inline-image URLs are stored; the images
+// themselves still come from the network (or the service worker if it has seen them).
+function offlineEligible(url) {
+  return !!url && !parseYouTubeUrl(url).isYouTube;
+}
+
+export async function saveArticleOffline(url) {
+  if (!offlineEligible(url)) return false;
+  const content = await fetchArticleContent(url);
+  await pinOfflineArticle(url, content);
+  return true;
+}
+
+export async function unsaveArticleOffline(url) {
+  if (!offlineEligible(url)) return;
+  await unpinOfflineArticle(url);
+}
+
+// Pins already-cached saved articles and downloads the rest, politely (one at a time, idle,
+// visible tab, online, no data-saver). Safe to call repeatedly — already-pinned items are skipped.
+let _backfilling = false;
+export async function backfillSavedOffline(items, { max = 30, gapMs = 1200 } = {}) {
+  if (_backfilling || !navigator.onLine) return;
+  const ok = () => navigator.onLine && !navigator.connection?.saveData &&
+    (typeof document === "undefined" || document.visibilityState === "visible");
+  _backfilling = true;
+  try {
+    let fetched = 0;
+    for (const item of items) {
+      if (!ok() || fetched >= max) break;
+      if (!item?.url || item.isPodcast || !offlineEligible(item.url)) continue;
+      const existing = await getOfflineArticle(item.url);
+      if (existing?.pinned) continue;
+      try {
+        if (existing) await pinOfflineArticle(item.url, existing);
+        else { await saveArticleOffline(item.url); fetched++; await new Promise(r => setTimeout(r, gapMs)); }
+      } catch { /* best-effort; next visit retries */ }
+    }
+  } finally {
+    _backfilling = false;
   }
 }
 

@@ -3,6 +3,7 @@ import { useTheme } from "../hooks/useTheme";
 import { useAuth } from "../hooks/useAuth";
 import { useBreakpoint } from "../hooks/useBreakpoint.js";
 import { getReadLater, addReadLater, removeReadLater } from "../lib/supabase";
+import { saveArticleOffline, unsaveArticleOffline, backfillSavedOffline } from "../lib/fetchers";
 import { Spinner } from "../components/UI";
 import { groupByDate, filterSaved, relTime, sourceOf as srcOf } from "../lib/savedList";
 
@@ -59,6 +60,8 @@ export default function ReadLaterPage() {
     getReadLater(user.id).then(data => {
       setItems(data);
       persist(data);
+      // Make everything already saved available offline / instant (newest first, politely paced).
+      backfillSavedOffline(data);
     }).catch(() => {}).finally(() => setLoading(false));
   }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -73,10 +76,13 @@ export default function ReadLaterPage() {
       const next = [...prev]; next.splice(Math.min(index, next.length), 0, item); persist(next); return next;
     });
     removeReadLater(user.id, item.url).then(
-      () => flash("Removed from Saved", async () => {
-        restore();
-        try { await addReadLater(user.id, item); } catch { flash("Couldn't undo — try saving it again"); }
-      }),
+      () => {
+        unsaveArticleOffline(item.url).catch(() => {});
+        flash("Removed from Saved", async () => {
+          restore();
+          try { await addReadLater(user.id, item); saveArticleOffline(item.url).catch(() => {}); } catch { flash("Couldn't undo — try saving it again"); }
+        });
+      },
       () => { restore(); flash("Couldn't remove — try again"); }
     );
   }
@@ -93,6 +99,7 @@ export default function ReadLaterPage() {
         item = { url, title: c.title || url, source: new URL(url).hostname, summary: c.description, description: c.description, image: c.image };
       } catch {}
       await addReadLater(user.id, item);
+      saveArticleOffline(url).catch(() => {});
       setItems(prev => {
         const next = [{ ...item, saved_at: new Date().toISOString(), is_read_later: true }, ...prev.filter(i => i.url !== item.url)];
         persist(next);
@@ -230,7 +237,7 @@ export default function ReadLaterPage() {
           <ContentViewer
             item={openItem}
             isSaved={true}
-            onUnsave={() => { setItems(prev => { const next = prev.filter(i => i.url !== openItem.url); persist(next); return next; }); setOpenItem(null); }}
+            onUnsave={() => { unsaveArticleOffline(openItem.url).catch(() => {}); setItems(prev => { const next = prev.filter(i => i.url !== openItem.url); persist(next); return next; }); setOpenItem(null); }}
             onClose={() => { setOpenItem(null); window.dispatchEvent(new CustomEvent("fb-nav-dir", { detail: "up" })); }}
           />
         </Suspense>

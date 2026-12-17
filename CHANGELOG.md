@@ -3,6 +3,9 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+- [Perf] Articles: the Cloudflare Worker is now tried first (with an immediate second attempt if the first stalls or fails) and the three public proxies are only used if it is still silent after 2.5s. Before, every article open and every feed refresh raced all four, and a single Worker hiccup meant waiting out the slowest dead proxy (up to 10s) before an error. Also stops sending every article URL you read to three third-party services in the normal case
+- [Perf] Reader: the reader UI and Readability chunks are warmed when the browser is idle after the Inbox paints, so the first article open no longer downloads them cold
+- [Feature] Saved: saved and read-later articles are now stored on the device and never expire (they used to be swept after 7 days like any cache). They open instantly (~1ms from IndexedDB instead of a network round trip) and work offline; articles you had already saved are backfilled the next time you open Saved
 - [UX] Saved: rebuilt as one conventional reader list (Feedly/Reeder style) - source and age, title, excerpt, quiet Today / Yesterday / This week / Earlier headers - replacing the mixed card grid, list and "clear your backlog" nag
 - [UX] Saved: remove button is always reachable on touch (was hover-only), removals can be undone, and a failed delete restores the row instead of silently dropping it
 - [Feature] Saved: search by title, source or excerpt (shown once the list passes 6 items)

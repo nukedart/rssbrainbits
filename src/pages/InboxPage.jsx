@@ -4,7 +4,7 @@ import { useSwipe } from "../hooks/useSwipe.js";
 import { useAuth } from "../hooks/useAuth";
 import { getFeeds, addFeed, deleteFeed, addToHistory, saveItem, unsaveItem, getSaved,
          addReadLater, removeReadLater, getReadUrls, markRead, markAllRead, markUnread, matchesSmartFeed, getAllHighlights } from "../lib/supabase";
-import { fetchRSSFeed, fetchArticleContent, parseYouTubeUrl, resolveYouTubeChannelRSS, preCacheArticles } from "../lib/fetchers";
+import { fetchRSSFeed, fetchArticleContent, parseYouTubeUrl, resolveYouTubeChannelRSS, preCacheArticles, saveArticleOffline, unsaveArticleOffline } from "../lib/fetchers";
 import { getCachedFeed, invalidateAllFeeds, invalidateCachedFeed, cacheAge } from "../lib/feedCache";
 import FeedItem, { invalidateProgressCache } from "../components/FeedItem";
 const ContentViewer = lazy(() => import("../components/ContentViewer"));
@@ -681,6 +681,17 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
+  // The first article open used to pay for two cold chunk downloads (reader UI + Readability).
+  // Warm them once the list has painted and the browser is idle.
+  const warmedReaderRef = useRef(false);
+  useEffect(() => {
+    if (warmedReaderRef.current || allItems.length === 0) return;
+    warmedReaderRef.current = true;
+    const warm = () => { import("../components/ContentViewer").catch(() => {}); import("@mozilla/readability").catch(() => {}); };
+    if (typeof requestIdleCallback === "function") requestIdleCallback(warm, { timeout: 4000 });
+    else setTimeout(warm, 2000);
+  }, [allItems.length]);
+
   // ── Open item by index ────────────────────────────────────────
   function openByIdx(idx) {
     if (idx < 0 || idx >= baseItems.length) return;
@@ -1031,6 +1042,7 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
       setSavedUrls(prev => { const next = new Set(prev); next.delete(item.url); return next; });
       setSavedItems(prev => prev.filter(i => i.url !== item.url));
       showToast("Removed from Saved");
+      unsaveArticleOffline(item.url).catch(() => {});
       unsaveItem(user.id, item.url).catch(() => {
         setSavedUrls(prev => { const next = new Set(prev); next.add(item.url); return next; });
         setSavedItems(prev => prev.some(i => i.url === item.url) ? prev : [removedItem || item, ...prev]);
@@ -1039,6 +1051,7 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
       setSavedUrls(prev => { const next = new Set(prev); next.add(item.url); return next; });
       setSavedItems(prev => [{ url: item.url, title: item.title, source: item.source, summary: item.description || item.summary || null, image: item.image || null, saved_at: new Date().toISOString() }, ...prev]);
       showToast("Saved");
+      if (!item.isPodcast) saveArticleOffline(item.url).catch(() => {}); // keep the text on-device
       saveItem(user.id, { ...item }).catch(() => {
         setSavedUrls(prev => { const next = new Set(prev); next.delete(item.url); return next; });
         setSavedItems(prev => prev.filter(i => i.url !== item.url));
@@ -1057,6 +1070,7 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
 
   // Used by ContentViewer's onSave/onUnsave — keeps savedUrls AND savedItems in sync
   function handleViewerSave(item) {
+    if (!item.isPodcast) saveArticleOffline(item.url).catch(() => {});
     saveItem(user.id, item).catch(() => {});
     setSavedUrls(prev => { const n = new Set(prev); n.add(item.url); return n; });
     setSavedItems(prev => prev.some(i => i.url === item.url) ? prev : [{
@@ -1067,6 +1081,7 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
     }, ...prev]);
   }
   function handleViewerUnsave(url) {
+    unsaveArticleOffline(url).catch(() => {});
     unsaveItem(user.id, url).catch(() => {});
     setSavedUrls(prev => { const n = new Set(prev); n.delete(url); return n; });
     setSavedItems(prev => prev.filter(i => i.url !== url));
@@ -1081,6 +1096,7 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
       item = { url, type: "article", title: content.title || url, source: new URL(url).hostname, description: content.description, image: content.image };
     } catch { /* use fallback */ }
     showToast("🔖 Saved");
+    saveArticleOffline(url).catch(() => {});
     addReadLater(user.id, item).catch(() => {
       showToast("Failed to save — try again");
     });
@@ -1089,6 +1105,7 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
   function handleReadLater(item) {
     showToast("🔖 Saved");
     track("article_saved_for_later", { source: item.source });
+    if (!item.isPodcast) saveArticleOffline(item.url).catch(() => {});
     addReadLater(user.id, { ...item }).catch(() => {
       showToast("Failed to save — try again");
     });
