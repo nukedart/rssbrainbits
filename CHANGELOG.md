@@ -3,6 +3,7 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+- [UX] Inbox: Unread / Saved / All filter is now a compact pill group (24px, 12px text, content-width) instead of a full-width bar
 - [Feature] Podcasts: lock-screen, Control Center, headset and media-key controls via the Media Session API (play/pause, skip back 15s / forward 30s, scrub, next in queue, episode title and artwork)
 - [UX] Inbox: the "new articles" bar is now a small sticky "↑ N new" pill that only appears when items arrived above your scrolled reading position, and clears itself when you reach the top
 - [UX] Inbox: tapping the header (title or empty header space) scrolls the list to the top

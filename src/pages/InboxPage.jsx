@@ -1638,16 +1638,17 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
 
         {/* Filter tabs */}
         {filterMode !== "unread" && !(searchOpen && !isMobile) && (
-          <div style={{ padding: isMobile ? "6px 16px 0" : "6px max(20px, calc((100% - 720px) / 2)) 0", flexShrink: 0, background: T.bg }}>
-            <div role="tablist" aria-label="Filter articles" style={{ display: "flex", padding: 2, gap: 2, borderRadius: 12, background: T.surface2 }}>
+          <div style={{ padding: isMobile ? "4px 16px 2px" : "4px max(20px, calc((100% - 720px) / 2)) 2px", flexShrink: 0, background: T.bg }}>
+            <div role="tablist" aria-label="Filter articles" style={{ display: "inline-flex", padding: 2, gap: 2, borderRadius: 999, background: T.surface2 }}>
               {[{ label: "Unread", val: "unread" }, { label: "Saved", val: "saved" }, { label: "All", val: "all" }].map(({ label, val }) => (
-                <button key={label} role="tab" aria-selected={readFilter === val} aria-pressed={readFilter === val} onClick={() => setReadFilter(val)} style={{
-                  flex: 1, minHeight: 34, border: "none", borderRadius: 10,
+                <button key={label} role="tab" aria-selected={readFilter === val} onClick={() => setReadFilter(val)} style={{
+                  height: 24, padding: "0 12px", border: "none", borderRadius: 999,
                   background: readFilter === val ? T.card : "transparent",
-                  boxShadow: readFilter === val ? "0 1px 2px rgba(0,0,0,.08)" : "none",
+                  boxShadow: readFilter === val ? "0 1px 2px rgba(0,0,0,.1)" : "none",
                   color: readFilter === val ? T.text : T.textTertiary,
-                  fontWeight: readFilter === val ? 600 : 500, fontSize: 13,
+                  fontWeight: 600, fontSize: 12, letterSpacing: ".01em", lineHeight: 1,
                   cursor: "pointer", fontFamily: "inherit", WebkitTapHighlightColor: "transparent",
+                  transition: "background .12s, color .12s",
                 }}>{label}</button>
               ))}
             </div>
