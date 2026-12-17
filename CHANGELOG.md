@@ -3,6 +3,10 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+- [UX] Saved: rebuilt as one conventional reader list (Feedly/Reeder style) - source and age, title, excerpt, quiet Today / Yesterday / This week / Earlier headers - replacing the mixed card grid, list and "clear your backlog" nag
+- [UX] Saved: remove button is always reachable on touch (was hover-only), removals can be undone, and a failed delete restores the row instead of silently dropping it
+- [Feature] Saved: search by title, source or excerpt (shown once the list passes 6 items)
+- [Fix] Saved: excerpts now show (the page read a field the data never had); the source-pill row is gone
 - [UX] Inbox: Unread / Saved / All filter is now a compact pill group (24px, 12px text, content-width) instead of a full-width bar
 - [Feature] Podcasts: lock-screen, Control Center, headset and media-key controls via the Media Session API (play/pause, skip back 15s / forward 30s, scrub, next in queue, episode title and artwork)
 - [UX] Inbox: the "new articles" bar is now a small sticky "↑ N new" pill that only appears when items arrived above your scrolled reading position, and clears itself when you reach the top

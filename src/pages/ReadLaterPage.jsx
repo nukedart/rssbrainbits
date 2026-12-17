@@ -1,10 +1,10 @@
-import { useState, useEffect, useMemo, lazy, Suspense } from "react";
+import { useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
 import { useTheme } from "../hooks/useTheme";
 import { useAuth } from "../hooks/useAuth";
 import { useBreakpoint } from "../hooks/useBreakpoint.js";
 import { getReadLater, addReadLater, removeReadLater } from "../lib/supabase";
 import { Spinner } from "../components/UI";
-import { SHAPE } from "../lib/tokens";
+import { groupByDate, filterSaved, relTime, sourceOf as srcOf } from "../lib/savedList";
 
 const ContentViewer = lazy(() => import("../components/ContentViewer"));
 
@@ -18,23 +18,9 @@ function navDirScroll(e) {
   else if (el._acc < -60) { el._acc = 0; window.dispatchEvent(new CustomEvent("fb-nav-dir", { detail: "up" })); }
 }
 
-function relTime(iso) {
-  if (!iso) return "";
-  const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
-  if (d === 0) return "today";
-  if (d === 1) return "yesterday";
-  if (d < 7)  return `${d}d ago`;
-  if (d < 30) return `${Math.floor(d / 7)}w ago`;
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
 function favicon(url) {
-  try { return `https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=16`; }
+  try { return `https://www.google.com/s2/favicons?domain=${new URL(url).hostname}&sz=32`; }
   catch { return null; }
-}
-
-function srcOf(item) {
-  return item.source || ((() => { try { return new URL(item.url).hostname; } catch { return "?"; } })());
 }
 
 // ── Main page ─────────────────────────────────────────────────
@@ -46,34 +32,53 @@ export default function ReadLaterPage() {
   const [items,      setItems]      = useState([]);
   const [loading,    setLoading]    = useState(true);
   const [openItem,   setOpenItem]   = useState(null);
-  const [activeSource, setActiveSrc] = useState("All");
+  const [query,      setQuery]      = useState("");
   const [showAdd,    setShowAdd]    = useState(false);
   const [addUrl,     setAddUrl]     = useState("");
   const [addLoading, setAddLoad]    = useState(false);
   const [addError,   setAddError]   = useState("");
+  const [toast,      setToast]      = useState(null); // { msg, undo? }
+  const toastTimer = useRef(null);
+
+  const cacheKey = user ? `fb-saved-${user.id}` : null;
+  const persist = (next) => { if (cacheKey) try { localStorage.setItem(cacheKey, JSON.stringify(next)); } catch {} };
+
+  function flash(msg, undo) {
+    clearTimeout(toastTimer.current);
+    setToast({ msg, undo });
+    toastTimer.current = setTimeout(() => setToast(null), undo ? 6000 : 3000);
+  }
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   useEffect(() => {
     if (!user) return;
-    const cacheKey = `fb-saved-${user.id}`;
     try {
       const cached = localStorage.getItem(cacheKey);
       if (cached) { setItems(JSON.parse(cached)); setLoading(false); }
     } catch {}
     getReadLater(user.id).then(data => {
       setItems(data);
-      try { localStorage.setItem(cacheKey, JSON.stringify(data)); } catch {}
+      persist(data);
     }).catch(() => {}).finally(() => setLoading(false));
-  }, [user]);
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function handleRemove(url, e) {
-    e?.stopPropagation();
-    removeReadLater(user.id, url).catch(() => {});
-    setItems(prev => {
-      const next = prev.filter(i => i.url !== url);
-      try { localStorage.setItem(`fb-saved-${user.id}`, JSON.stringify(next)); } catch {}
-      return next;
+  // Remove with undo. A failed delete puts the row back instead of pretending it worked.
+  function handleRemove(item) {
+    const index = items.findIndex(i => i.url === item.url);
+    if (index < 0) return;
+    setItems(prev => { const next = prev.filter(i => i.url !== item.url); persist(next); return next; });
+    if (openItem?.url === item.url) setOpenItem(null);
+    const restore = () => setItems(prev => {
+      if (prev.some(i => i.url === item.url)) return prev;
+      const next = [...prev]; next.splice(Math.min(index, next.length), 0, item); persist(next); return next;
     });
-    if (openItem?.url === url) setOpenItem(null);
+    removeReadLater(user.id, item.url).then(
+      () => flash("Removed from Saved", async () => {
+        restore();
+        try { await addReadLater(user.id, item); } catch { flash("Couldn't undo — try saving it again"); }
+      }),
+      () => { restore(); flash("Couldn't remove — try again"); }
+    );
   }
 
   async function handleAddUrl() {
@@ -85,12 +90,12 @@ export default function ReadLaterPage() {
       try {
         const { fetchArticleContent } = await import("../lib/fetchers");
         const c = await fetchArticleContent(url);
-        item = { url, title: c.title || url, source: new URL(url).hostname, description: c.description, image: c.image };
+        item = { url, title: c.title || url, source: new URL(url).hostname, summary: c.description, description: c.description, image: c.image };
       } catch {}
       await addReadLater(user.id, item);
       setItems(prev => {
-        const next = [{ ...item, saved_at: new Date().toISOString(), is_read_later: true }, ...prev];
-        try { localStorage.setItem(`fb-saved-${user.id}`, JSON.stringify(next)); } catch {}
+        const next = [{ ...item, saved_at: new Date().toISOString(), is_read_later: true }, ...prev.filter(i => i.url !== item.url)];
+        persist(next);
         return next;
       });
       setAddUrl(""); setShowAdd(false);
@@ -99,179 +104,125 @@ export default function ReadLaterPage() {
     } finally { setAddLoad(false); }
   }
 
-  // Source pills — sorted by count desc
-  const sources = useMemo(() => {
-    const map = {};
-    items.forEach(i => { const s = srcOf(i); map[s] = (map[s] || 0) + 1; });
-    return Object.entries(map).sort((a, b) => b[1] - a[1]).map(([src, count]) => ({ src, count }));
-  }, [items]);
+  const filtered = useMemo(() => filterSaved(items, query), [items, query]);
+  const sections = useMemo(() => groupByDate(filtered), [filtered]);
 
-  const filtered = useMemo(
-    () => activeSource === "All" ? items : items.filter(i => srcOf(i) === activeSource),
-    [items, activeSource]
-  );
-
-  const { todayItems, weekItems, olderItems } = useMemo(() => {
-    const now = Date.now();
-    const bucket = (i) => {
-      const age = now - new Date(i.saved_at || 0).getTime();
-      if (age < 86400000)  return "today";
-      if (age < 604800000) return "week";
-      return "older";
-    };
-    return {
-      todayItems: filtered.filter(i => bucket(i) === "today"),
-      weekItems:  filtered.filter(i => bucket(i) === "week"),
-      olderItems: filtered.filter(i => bucket(i) === "older"),
-    };
-  }, [filtered]);
+  const gutter = isMobile ? 16 : 20;
+  const column = { maxWidth: 720, margin: "0 auto", padding: `0 ${gutter}px`, width: "100%", boxSizing: "border-box" };
 
   return (
-    <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+    <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", position: "relative" }}>
 
       {/* ── Header ──────────────────────────────────────────── */}
-      <div style={{
-        padding: "32px 24px 16px",
-        flexShrink: 0, display: "flex", alignItems: "center", gap: 12,
-      }}>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 36, fontWeight: 600, color: T.text, letterSpacing: "-0.02em", lineHeight: 1.1 }}>Saved</div>
-          {!loading && (
-            <div style={{ fontSize: 15, color: T.textTertiary, marginTop: 4 }}>
-              {items.length} article{items.length !== 1 ? "s" : ""}
-            </div>
-          )}
+      <div style={{ flexShrink: 0, paddingTop: isMobile ? "calc(env(safe-area-inset-top, 0px) + 40px)" : 32 }}>
+        <div style={{ ...column, display: "flex", alignItems: "flex-start", gap: 8 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 36, fontWeight: 600, color: T.text, letterSpacing: "-0.02em", lineHeight: 1.1 }}>Saved</div>
+            {!loading && items.length > 0 && (
+              <div style={{ fontSize: 15, color: T.textTertiary, marginTop: 4 }}>
+                {items.length} article{items.length !== 1 ? "s" : ""}
+              </div>
+            )}
+          </div>
+          <button
+            onClick={() => setShowAdd(v => !v)}
+            title="Save an article by URL" aria-label="Save an article by URL" aria-expanded={showAdd}
+            style={{
+              width: 44, height: 44, borderRadius: 999, border: "none", flexShrink: 0,
+              background: showAdd ? T.accent : "transparent",
+              color: showAdd ? T.accentText : T.textSecondary,
+              cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+              WebkitTapHighlightColor: "transparent",
+            }}
+          >
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M8 2.5v11M2.5 8h11"/></svg>
+          </button>
         </div>
-        <button
-          onClick={() => setShowAdd(v => !v)}
-          title="Save article URL"
-          aria-label="Save article URL"
-          aria-expanded={showAdd}
-          style={{
-            width: 44, height: 44, borderRadius: SHAPE.radiusSm, border: "none",
-            background: showAdd ? T.accent : T.surface2,
-            color: showAdd ? T.accentText : T.textSecondary,
-            cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
-          }}
-        >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round">
-            <path d="M8 2v12M2 8h12"/>
-          </svg>
-        </button>
-      </div>
 
-      {/* ── Add URL bar ─────────────────────────────────────── */}
-      {showAdd && (
-        <div style={{ padding: "12px 24px", borderBottom: `1px solid ${T.border}`, flexShrink: 0, background: T.surface }}>
-          <div style={{ display: "flex", gap: 8 }}>
+        {/* Search — only worth showing once the list has some length */}
+        {!loading && items.length > 6 && (
+          <div style={{ ...column, paddingTop: 10 }}>
             <input
-              autoFocus value={addUrl}
-              onChange={e => { setAddUrl(e.target.value); setAddError(""); }}
-              onKeyDown={e => {
-                if (e.key === "Enter") handleAddUrl();
-                if (e.key === "Escape") { setShowAdd(false); setAddUrl(""); setAddError(""); }
-              }}
-              placeholder="Paste an article URL…"
-              aria-label="Article URL"
+              value={query} onChange={e => setQuery(e.target.value)}
+              placeholder="Search saved" aria-label="Search saved articles" type="search"
               style={{
-                flex: 1, background: T.bg, border: `1.5px solid ${T.accent}`,
-                borderRadius: SHAPE.radiusSm, padding: "9px 14px", fontSize: 13,
-                color: T.text, fontFamily: "inherit", outline: "none",
+                width: "100%", boxSizing: "border-box", height: 36, padding: "0 12px",
+                border: "none", borderRadius: 10, background: T.surface2, color: T.text,
+                fontSize: 14, fontFamily: "inherit", outline: "none",
               }}
             />
-            <button onClick={handleAddUrl} disabled={!addUrl.trim() || addLoading} style={{
-              background: T.accent, border: "none", borderRadius: SHAPE.radiusSm,
-              padding: "9px 18px", cursor: "pointer", fontSize: 13,
-              fontWeight: 600, color: T.accentText, fontFamily: "inherit",
-              opacity: (!addUrl.trim() || addLoading) ? 0.5 : 1, flexShrink: 0,
-            }}>{addLoading ? "Saving…" : "Save"}</button>
-            <button onClick={() => { setShowAdd(false); setAddUrl(""); setAddError(""); }} style={{
-              background: T.surface2, border: "none", borderRadius: SHAPE.radiusSm,
-              padding: "9px 14px", cursor: "pointer", fontSize: 13,
-              color: T.textSecondary, fontFamily: "inherit", flexShrink: 0,
-            }}>Cancel</button>
           </div>
-          {addError && (
-            <div style={{ fontSize: 12, color: T.danger, marginTop: 8, padding: "6px 10px", background: `${T.danger}18`, borderRadius: 7 }}>
-              {addError}
-            </div>
-          )}
-        </div>
-      )}
+        )}
 
-      {/* ── Body ────────────────────────────────────────────── */}
-      <div onScroll={navDirScroll} style={{ flex: 1, overflowY: "auto" }}>
-        {loading && (
-          <div style={{ display: "flex", justifyContent: "center", paddingTop: 80 }}>
-            <Spinner size={28} />
+        {showAdd && (
+          <div style={{ ...column, paddingTop: 10 }}>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input
+                autoFocus value={addUrl} type="url" inputMode="url"
+                onChange={e => { setAddUrl(e.target.value); setAddError(""); }}
+                onKeyDown={e => {
+                  if (e.key === "Enter") handleAddUrl();
+                  if (e.key === "Escape") { setShowAdd(false); setAddUrl(""); setAddError(""); }
+                }}
+                placeholder="Paste an article URL…" aria-label="Article URL"
+                style={{
+                  flex: 1, minWidth: 0, height: 40, padding: "0 12px", fontSize: 14, fontFamily: "inherit",
+                  background: T.bg, color: T.text, border: `1.5px solid ${T.accent}`, borderRadius: 10, outline: "none",
+                }}
+              />
+              <button onClick={handleAddUrl} disabled={!addUrl.trim() || addLoading} style={{
+                height: 40, padding: "0 16px", border: "none", borderRadius: 10, background: T.accent, color: T.accentText,
+                fontSize: 14, fontWeight: 600, fontFamily: "inherit", cursor: "pointer",
+                opacity: (!addUrl.trim() || addLoading) ? 0.5 : 1,
+              }}>{addLoading ? "Saving…" : "Save"}</button>
+            </div>
+            {addError && <div role="alert" style={{ fontSize: 12, color: T.danger, marginTop: 8 }}>{addError}</div>}
           </div>
+        )}
+      </div>
+
+      {/* ── List ────────────────────────────────────────────── */}
+      <div onScroll={navDirScroll} style={{ flex: 1, overflowY: "auto", paddingBottom: isMobile ? "calc(88px + env(safe-area-inset-bottom, 0px))" : 48 }}>
+        {loading && (
+          <div style={{ display: "flex", justifyContent: "center", paddingTop: 80 }}><Spinner size={28} /></div>
         )}
 
         {!loading && items.length === 0 && <EmptyState T={T} />}
 
-        {!loading && items.length > 0 && (
-          <>
-            {/* Source filter pills */}
-            {sources.length > 1 && (
-              <div style={{
-                display: "flex", gap: 6, padding: "4px 24px",
-                overflowX: "auto", scrollbarWidth: "none",
-                borderBottom: `1px solid ${T.border}`,
-              }}>
-                {[{ src: "All", count: items.length }, ...sources].map(({ src, count }) => {
-                  const active = activeSource === src;
-                  return (
-                    <button key={src} onClick={() => setActiveSrc(src)} style={{
-                      background: active ? T.accent : T.surface,
-                      color: active ? T.accentText : T.textSecondary,
-                      border: `1px solid ${active ? T.accent : T.border}`,
-                      borderRadius: SHAPE.radiusPill, padding: "5px 14px", minHeight: 44,
-                      fontSize: 12, fontWeight: active ? 700 : 500,
-                      cursor: "pointer", flexShrink: 0, fontFamily: "inherit",
-                      whiteSpace: "nowrap", transition: "background .1s",
-                    }}>
-                      {src}&nbsp;<span style={{ opacity: 0.65, fontSize: 11 }}>{count}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Grouped content */}
-            <div style={{ padding: isMobile ? "0 0 96px" : "0 0 48px" }}>
-              {filtered.length === 0 && (
-                <div style={{ textAlign: "center", padding: "40px 20px", fontSize: 13, color: T.textTertiary }}>
-                  Nothing from {activeSource}
-                </div>
-              )}
-
-              {todayItems.length > 0 && (
-                <Group label="Today" T={T}>
-                  {isMobile
-                    ? <ListGroup items={todayItems} T={T} onOpen={setOpenItem} onRemove={handleRemove} />
-                    : <CardGrid items={todayItems} T={T} onOpen={setOpenItem} onRemove={handleRemove} />
-                  }
-                </Group>
-              )}
-
-              {weekItems.length > 0 && (
-                <Group label="This Week" T={T}>
-                  {isMobile
-                    ? <ListGroup items={weekItems} T={T} onOpen={setOpenItem} onRemove={handleRemove} />
-                    : <CardGrid items={weekItems} T={T} onOpen={setOpenItem} onRemove={handleRemove} />
-                  }
-                </Group>
-              )}
-
-              {olderItems.length > 0 && (
-                <Group label="Older" T={T} warn>
-                  <ListGroup items={olderItems} T={T} onOpen={setOpenItem} onRemove={handleRemove} />
-                </Group>
-              )}
-            </div>
-          </>
+        {!loading && items.length > 0 && filtered.length === 0 && (
+          <div style={{ textAlign: "center", padding: "56px 20px", fontSize: 14, color: T.textTertiary }}>
+            No saved articles match “{query.trim()}”
+          </div>
         )}
+
+        {!loading && sections.map(sec => (
+          <section key={sec.key} aria-label={sec.label} style={column}>
+            <h2 style={{
+              margin: 0, padding: "22px 0 4px", fontSize: 12, fontWeight: 600, letterSpacing: ".04em",
+              textTransform: "uppercase", color: T.textTertiary,
+            }}>{sec.label}</h2>
+            {sec.items.map(i => <Row key={i.url} item={i} T={T} onOpen={setOpenItem} onRemove={handleRemove} />)}
+          </section>
+        ))}
       </div>
+
+      {/* ── Toast (with Undo) ───────────────────────────────── */}
+      {toast && (
+        <div role="status" style={{
+          position: "absolute", left: "50%", transform: "translateX(-50%)",
+          bottom: isMobile ? "calc(80px + env(safe-area-inset-bottom, 0px))" : 24, zIndex: 30,
+          display: "flex", alignItems: "center", gap: 14, padding: "10px 16px", borderRadius: 12,
+          background: T.text, color: T.bg, fontSize: 14, boxShadow: "0 6px 20px rgba(0,0,0,.25)", animation: "fadeIn .15s ease",
+        }}>
+          <span>{toast.msg}</span>
+          {toast.undo && (
+            <button onClick={() => { const u = toast.undo; setToast(null); u(); }} style={{
+              background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit",
+              fontSize: 14, fontWeight: 700, color: T.accent,
+            }}>Undo</button>
+          )}
+        </div>
+      )}
 
       {/* ── Reader ──────────────────────────────────────────── */}
       {openItem && (
@@ -279,7 +230,7 @@ export default function ReadLaterPage() {
           <ContentViewer
             item={openItem}
             isSaved={true}
-            onUnsave={() => { setItems(prev => prev.filter(i => i.url !== openItem.url)); setOpenItem(null); }}
+            onUnsave={() => { setItems(prev => { const next = prev.filter(i => i.url !== openItem.url); persist(next); return next; }); setOpenItem(null); }}
             onClose={() => { setOpenItem(null); window.dispatchEvent(new CustomEvent("fb-nav-dir", { detail: "up" })); }}
           />
         </Suspense>
@@ -288,212 +239,52 @@ export default function ReadLaterPage() {
   );
 }
 
-// ── Section group ─────────────────────────────────────────────
-function Group({ label, warn, T, children }) {
-  return (
-    <div style={{ padding: "20px 20px 0" }}>
-      <div style={{
-        fontSize: 10, fontWeight: 700, letterSpacing: ".14em",
-        textTransform: "uppercase", marginBottom: 14,
-        color: warn ? T.warning : T.textTertiary,
-        display: "flex", alignItems: "center", gap: 8,
-      }}>
-        {label}
-        {warn && <span style={{ fontWeight: 500, letterSpacing: 0, textTransform: "none", fontSize: 11 }}>— clear your backlog</span>}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-// ── Desktop card grid ─────────────────────────────────────────
-function CardGrid({ items, T, onOpen, onRemove }) {
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 14 }}>
-      {items.map(i => <Card key={i.url} item={i} T={T} onOpen={onOpen} onRemove={onRemove} />)}
-    </div>
-  );
-}
-
-function Card({ item, T, onOpen, onRemove }) {
-  const [hov, setHov] = useState(false);
+// ── One row: source · age, title, excerpt (+ thumbnail when we have one) ──
+function Row({ item, T, onOpen, onRemove }) {
   const fav = favicon(item.url);
-
+  const excerpt = item.summary || item.description;
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={() => onOpen(item)}
-      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(item); } }}
-      onMouseEnter={() => setHov(true)}
-      onMouseLeave={() => setHov(false)}
-      aria-label={item.title || item.url}
-      style={{
-        borderRadius: SHAPE.radiusCard, overflow: "hidden", cursor: "pointer",
-        background: hov ? T.accentSurface : T.card, border: `1px solid ${T.border}`,
-        transition: "background .15s",
-      }}
-    >
-      {/* Image */}
-      <div style={{ position: "relative", paddingBottom: "58%", background: T.surface2, overflow: "hidden" }}>
-        {item.image ? (
-          <img
-            src={item.image} alt=""
-            loading="lazy" decoding="async"
-            style={{
-              position: "absolute", inset: 0, width: "100%", height: "100%",
-              objectFit: "cover", transition: "transform .3s",
-              transform: hov ? "scale(1.04)" : "scale(1)",
-            }}
-            onError={e => { e.target.style.display = "none"; }}
-          />
-        ) : (
-          <div style={{
-            position: "absolute", inset: 0,
-            background: `linear-gradient(135deg, ${T.accent}22, ${T.surface2})`,
-            display: "flex", alignItems: "center", justifyContent: "center",
-          }}>
-            <span style={{
-              fontSize: 38, fontWeight: 800, opacity: 0.18, color: T.accent,
-              fontFamily: "var(--reader-font-family)", letterSpacing: "-.04em",
-            }}>
-              {srcOf(item).charAt(0).toUpperCase()}
-            </span>
-          </div>
-        )}
-        {/* Delete on hover */}
-        <button
-          onClick={e => onRemove(item.url, e)}
-          aria-label="Remove"
-          style={{
-            position: "absolute", top: 8, right: 8,
-            width: 44, height: 44, borderRadius: "50%", border: "none",
-            background: "rgba(0,0,0,.55)", color: "#fff",
-            cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
-            opacity: hov ? 1 : 0, transition: "opacity .15s",
-          }}
-        >
-          <svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-            <path d="M4 4l8 8M12 4l-8 8"/>
-          </svg>
-        </button>
-      </div>
-
-      {/* Text */}
-      <div style={{ padding: "10px 12px 13px" }}>
-        <div style={{
-          fontSize: 13, fontWeight: 600, color: T.text, lineHeight: 1.4,
-          display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
-          overflow: "hidden", marginBottom: item.description ? 4 : 6, letterSpacing: "-.01em",
-        }}>
-          {item.title || item.url}
-        </div>
-        {item.description && (
-          <div style={{
-            fontSize: 11.5, color: T.textSecondary, lineHeight: 1.45, marginBottom: 6,
-            display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden",
-          }}>
-            {item.description}
-          </div>
-        )}
-        <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-          {fav && (
-            <img src={fav} alt="" width={12} height={12}
-              style={{ borderRadius: SHAPE.radiusXs, opacity: 0.7, flexShrink: 0 }}
-              onError={e => { e.target.style.display = "none"; }}
-            />
-          )}
-          <span style={{ fontSize: 11, color: T.textTertiary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {srcOf(item)}
-          </span>
-          <span style={{ fontSize: 11, color: T.textTertiary, flexShrink: 0 }}>· {relTime(item.saved_at)}</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── Compact list (older / mobile) ─────────────────────────────
-function ListGroup({ items, T, onOpen, onRemove }) {
-  return (
-    <div>
-      {items.map(i => <ListRow key={i.url} item={i} T={T} onOpen={onOpen} onRemove={onRemove} />)}
-    </div>
-  );
-}
-
-function ListRow({ item, T, onOpen, onRemove }) {
-  const [hov, setHov] = useState(false);
-  const fav = favicon(item.url);
-
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={() => onOpen(item)}
-      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(item); } }}
-      onMouseEnter={() => setHov(true)}
-      onMouseLeave={() => setHov(false)}
-      aria-label={item.title || item.url}
-      style={{
-        display: "flex", alignItems: "center", gap: 12,
-        padding: "10px 0", minHeight: 44,
-        borderBottom: `1px solid ${T.border}`,
-        cursor: "pointer",
-        background: hov ? T.surface : "transparent",
-        borderRadius: SHAPE.radiusSm,
-        margin: "0 20px",
-        transition: "background .1s",
-      }}
-    >
-      {/* Thumb */}
-      <div style={{ width: 68, height: 52, flexShrink: 0, borderRadius: SHAPE.radiusMd, overflow: "hidden", background: T.surface2 }}>
-        {item.image
-          ? <img src={item.image} alt="" loading="lazy" decoding="async"
-              style={{ width: "100%", height: "100%", objectFit: "cover" }}
-              onError={e => { e.target.style.display = "none"; }} />
-          : <div style={{
-              width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center",
-              background: `linear-gradient(135deg, ${T.accent}20, ${T.surface2})`,
-            }}>
-              <span style={{ fontSize: 20, fontWeight: 800, color: T.accent, opacity: 0.28 }}>
-                {srcOf(item).charAt(0).toUpperCase()}
-              </span>
-            </div>
-        }
-      </div>
-
-      {/* Text */}
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{
-          fontSize: 13, fontWeight: 600, color: T.text, lineHeight: 1.4,
-          display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
-          overflow: "hidden", marginBottom: 3,
-        }}>
-          {item.title || item.url}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-          {fav && <img src={fav} alt="" width={12} height={12} loading="lazy" decoding="async" style={{ borderRadius: SHAPE.radiusXs, opacity: 0.7, flexShrink: 0 }} onError={e => { e.target.style.display = "none"; }} />}
-          <span style={{ fontSize: 11, color: T.textTertiary, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{srcOf(item)}</span>
-          <span style={{ fontSize: 11, color: T.textTertiary, flexShrink: 0 }}>· {relTime(item.saved_at)}</span>
-        </div>
-      </div>
-
-      {/* Delete */}
+    <div className="fb-saved-row" style={{ display: "flex", alignItems: "flex-start", gap: 4, borderBottom: `1px solid ${T.border}` }}>
       <button
-        onClick={e => onRemove(item.url, e)}
-        aria-label="Remove"
+        onClick={() => onOpen(item)}
         style={{
-          background: "none", border: "none", cursor: "pointer", flexShrink: 0,
-          color: T.textTertiary, minWidth: 44, minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: SHAPE.radiusSm,
-          opacity: hov ? 1 : 0, transition: "opacity .15s, color .1s",
+          flex: 1, minWidth: 0, display: "flex", gap: 12, alignItems: "flex-start", textAlign: "left",
+          padding: "14px 0", background: "none", border: "none", cursor: "pointer", fontFamily: "inherit",
+          color: T.text, WebkitTapHighlightColor: "transparent",
         }}
-        onMouseEnter={e => { e.currentTarget.style.color = T.danger; }}
-        onMouseLeave={e => { e.currentTarget.style.color = T.textTertiary; }}
       >
-        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-          <path d="M4 4l8 8M12 4l-8 8"/>
-        </svg>
+        <span style={{ flex: 1, minWidth: 0, display: "block" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: T.textTertiary, marginBottom: 5 }}>
+            {fav && <img src={fav} alt="" width={14} height={14} loading="lazy" decoding="async" style={{ borderRadius: 3, flexShrink: 0 }} onError={e => { e.target.style.display = "none"; }} />}
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{srcOf(item)}</span>
+            <span style={{ flexShrink: 0 }}>· {relTime(item.saved_at)}</span>
+          </span>
+          <span style={{
+            display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden",
+            fontSize: 16, fontWeight: 600, lineHeight: 1.35, letterSpacing: "-.01em", color: T.text,
+          }}>{item.title || item.url}</span>
+          {excerpt && (
+            <span style={{
+              display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden",
+              fontSize: 14, lineHeight: 1.45, color: T.textSecondary, marginTop: 4,
+            }}>{excerpt}</span>
+          )}
+        </span>
+        {item.image && (
+          <img src={item.image} alt="" loading="lazy" decoding="async" onError={e => { e.target.style.display = "none"; }}
+            style={{ width: 72, height: 72, borderRadius: 10, objectFit: "cover", flexShrink: 0, background: T.surface2 }} />
+        )}
+      </button>
+      <button
+        className="fb-saved-act" onClick={() => onRemove(item)}
+        aria-label={`Remove ${item.title || "article"} from Saved`} title="Remove from Saved"
+        style={{
+          width: 44, height: 44, marginTop: 8, flexShrink: 0, border: "none", background: "none", cursor: "pointer",
+          color: T.textTertiary, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 999,
+          WebkitTapHighlightColor: "transparent",
+        }}
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
       </button>
     </div>
   );
@@ -506,9 +297,9 @@ function EmptyState({ T }) {
       <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke={T.textTertiary} strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" style={{ marginBottom: 16, opacity: 0.5 }}>
         <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
       </svg>
-      <div style={{ fontSize: 16, fontWeight: 700, color: T.text, marginBottom: 8 }}>Nothing saved yet</div>
-      <div style={{ fontSize: 13, lineHeight: 1.7, maxWidth: 280, margin: "0 auto" }}>
-        Press <kbd style={{ background: T.surface2, border: `1px solid ${T.border}`, borderRadius: SHAPE.radiusXs, padding: "1px 6px", fontSize: 11 }}>L</kbd> while reading to save for later, or paste a URL with the + button above.
+      <div style={{ fontSize: 16, fontWeight: 600, color: T.text, marginBottom: 8 }}>Nothing saved yet</div>
+      <div style={{ fontSize: 14, lineHeight: 1.6, maxWidth: 300, margin: "0 auto" }}>
+        Press <kbd style={{ background: T.surface2, border: `1px solid ${T.border}`, borderRadius: 4, padding: "1px 6px", fontSize: 12 }}>L</kbd> while reading, swipe an article left, or tap + to paste a link.
       </div>
     </div>
   );

@@ -192,3 +192,10 @@ button { transition: opacity .12s, background .12s, color .12s, border-color .12
 @media (pointer: coarse) {
   .fb-row-press { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 }
+
+/* Saved rows: the remove button is always reachable on touch; on hover devices it appears on hover/focus. */
+.fb-saved-row .fb-saved-act { opacity: 1; transition: opacity .12s, color .12s; }
+@media (hover: hover) {
+  .fb-saved-row .fb-saved-act { opacity: 0; }
+  .fb-saved-row:hover .fb-saved-act, .fb-saved-row:focus-within .fb-saved-act { opacity: 1; }
+}
