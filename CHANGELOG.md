@@ -3,6 +3,10 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+## [2.1.5] — 2026-12-17 23:37
+
+- [UX] Mobile Feeds screen: Saved/Unread/All are one centered control with a sliding highlight; the Saved tab no longer lists the same page twice
+
 ## [2.1.4] — 2026-12-17 23:32
 
 - [Nav] Mobile: Saved is now in the More menu (it was only reachable through the feed drawer), and the More tab stays highlighted on Saved and Manage Feeds

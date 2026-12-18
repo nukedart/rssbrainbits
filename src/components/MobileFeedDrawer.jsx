@@ -195,7 +195,7 @@ function SectionLabel({ label, action, actionTitle, expanded, onToggleCollapse, 
 }
 
 const TABS = [
-  { key:"starred", label:"Starred" },
+  { key:"starred", label:"Saved" },
   { key:"unread", label:"Unread" },
   { key:"all", label:"All" },
 ];
@@ -280,7 +280,7 @@ export default function MobileFeedDrawer({
   const summary = activeTab === "unread"
     ? { label:"Unread", count: totalUnread, page:"all" }
     : activeTab === "starred"
-    ? { label:"Starred", count: savedItems.length, page:"readlater" }
+    ? { label:"Saved", count: savedItems.length, page:"readlater" }
     : { label:"All Items", count: totalAllItems, page:"all" };
 
   return (
@@ -368,7 +368,7 @@ export default function MobileFeedDrawer({
             Archive
           </span>
         </button>
-      ) : (
+      ) : activeTab === "starred" && summary.count > 0 ? null : (
         <button
           onClick={() => navigate("readlater")}
           style={{
@@ -455,36 +455,39 @@ export default function MobileFeedDrawer({
         })}
       </div>
 
-      {/* Bottom segmented control */}
+      {/* Bottom segmented control: one capsule, highlight slides to the active tab */}
       <div style={{
-        flexShrink:0, display:"flex", justifyContent:"center", gap:8,
-        padding:"10px 16px", paddingBottom:"env(safe-area-inset-bottom, 20px)",
-        borderTop:`1px solid ${T.border}`,
+        flexShrink:0, display:"flex", justifyContent:"center",
+        padding:"8px 16px", paddingBottom:"calc(8px + env(safe-area-inset-bottom, 12px))",
       }}>
-        {TABS.map(tab => {
-          const isActive = activeTab === tab.key;
-          const color = isActive ? T.accent : T.textTertiary;
-          return (
-            <button
-              key={tab.key}
-              onClick={() => setActiveTab(tab.key)}
-              aria-pressed={isActive}
-              style={{
-                display:"flex", alignItems:"center", gap:6,
-                padding: isActive ? "6px 14px" : "6px 10px",
-                borderRadius: SHAPE.radiusPill,
-                background: isActive ? T.accentSurface : "transparent",
-                border:"none", cursor:"pointer", color,
-                WebkitTapHighlightColor:"transparent",
-              }}
-            >
-              <TabIcon tabKey={tab.key} color={color} />
-              {isActive && (
-                <span style={{ fontSize:11, fontWeight:700, letterSpacing:".04em", textTransform:"uppercase" }}>{tab.label}</span>
-              )}
-            </button>
-          );
-        })}
+        <div style={{ position:"relative", display:"grid", gridTemplateColumns:`repeat(${TABS.length}, 92px)`, padding:3, background:T.surface2, borderRadius:SHAPE.radiusPill }}>
+          <span aria-hidden="true" style={{
+            position:"absolute", top:3, bottom:3, left:3, width:92,
+            borderRadius:SHAPE.radiusPill, background:T.accentSurface,
+            transform:`translateX(${TABS.findIndex(t => t.key === activeTab) * 100}%)`,
+            transition:"transform .22s cubic-bezier(.22,.68,0,1)",
+          }} />
+          {TABS.map(tab => {
+            const isActive = activeTab === tab.key;
+            const color = isActive ? T.accent : T.textTertiary;
+            return (
+              <button
+                key={tab.key}
+                onClick={() => setActiveTab(tab.key)}
+                aria-label={tab.label}
+                aria-pressed={isActive}
+                style={{
+                  position:"relative", display:"flex", alignItems:"center", justifyContent:"center", gap:6,
+                  height:38, padding:0, background:"none", border:"none", cursor:"pointer",
+                  color, fontFamily:"inherit", WebkitTapHighlightColor:"transparent",
+                }}
+              >
+                <TabIcon tabKey={tab.key} color={color} />
+                {isActive && <span style={{ fontSize:12, fontWeight:700 }}>{tab.label}</span>}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
