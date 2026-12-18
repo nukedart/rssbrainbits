@@ -1,3 +1,4 @@
+import SegmentedTabs from "../components/SegmentedTabs";
 import { useState, useEffect, useCallback, useRef, useMemo, memo, lazy, Suspense, startTransition } from "react";
 import { useTheme } from "../hooks/useTheme";
 import { useSwipe } from "../hooks/useSwipe.js";
@@ -53,6 +54,7 @@ const DISPLAY_PREF_KEYS = {
   showFavicons: "fb-show-favicons", faviconGrayscale: "fb-favicon-grayscale", dimRead: "fb-dim-read", fontStyle: "fb-list-font-style",
 };
 
+const FILTER_TABS = [{ key: "unread", label: "Unread" }, { key: "saved", label: "Saved" }, { key: "all", label: "All" }];
 const SORT_OPTIONS  = [["newest","Newest first"],["oldest","Oldest first"],["unread","Unread first"],["smart","Smart"]];
 const GROUP_OPTIONS = [["none","None"],["date","Date"],["feed","Feed"]];
 const FONT_OPTIONS  = [["serif","Serif"],["sans","Sans-serif"]];
@@ -1655,20 +1657,8 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
 
         {/* Filter tabs */}
         {filterMode !== "unread" && !(searchOpen && !isMobile) && (
-          <div style={{ padding: isMobile ? "4px 16px 2px" : "4px max(20px, calc((100% - 720px) / 2)) 2px", flexShrink: 0, background: T.bg }}>
-            <div role="tablist" aria-label="Filter articles" style={{ display: "inline-flex", padding: 2, gap: 2, borderRadius: 999, background: T.surface2 }}>
-              {[{ label: "Unread", val: "unread" }, { label: "Saved", val: "saved" }, { label: "All", val: "all" }].map(({ label, val }) => (
-                <button key={label} role="tab" aria-selected={readFilter === val} onClick={() => setReadFilter(val)} style={{
-                  height: 24, padding: "0 12px", border: "none", borderRadius: 999,
-                  background: readFilter === val ? T.card : "transparent",
-                  boxShadow: readFilter === val ? "0 1px 2px rgba(0,0,0,.1)" : "none",
-                  color: readFilter === val ? T.text : T.textTertiary,
-                  fontWeight: 600, fontSize: 12, letterSpacing: ".01em", lineHeight: 1,
-                  cursor: "pointer", fontFamily: "inherit", WebkitTapHighlightColor: "transparent",
-                  transition: "background .12s, color .12s",
-                }}>{label}</button>
-              ))}
-            </div>
+          <div style={{ display: "flex", justifyContent: "center", padding: "4px 16px 2px", flexShrink: 0, background: T.bg }}>
+            <SegmentedTabs tabs={FILTER_TABS} value={readFilter} onChange={setReadFilter} label="Filter articles" />
           </div>
         )}
 

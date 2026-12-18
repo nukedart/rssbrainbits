@@ -1,3 +1,4 @@
+import SegmentedTabs from "./SegmentedTabs";
 import { useDialog } from "../hooks/useDialog";
 import { useState, useEffect, useRef, useMemo, memo } from "react";
 import { useTheme } from "../hooks/useTheme";
@@ -195,24 +196,10 @@ function SectionLabel({ label, action, actionTitle, expanded, onToggleCollapse, 
 }
 
 const TABS = [
-  { key:"starred", label:"Saved" },
+  { key:"saved", label:"Saved" },
   { key:"unread", label:"Unread" },
   { key:"all", label:"All" },
 ];
-
-function TabIcon({ tabKey, color }) {
-  if (tabKey === "starred") return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 2h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1.5.87L8 11.5l-4.5 2.37A1 1 0 0 1 2 13V3a1 1 0 0 1 1-1z"/>
-    </svg>
-  );
-  if (tabKey === "unread") return (
-    <svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill={color} /></svg>
-  );
-  return (
-    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round"><path d="M4 6h12M4 10h12M4 14h8"/></svg>
-  );
-}
 
 export default function MobileFeedDrawer({
   active, onNavigate, onClose,
@@ -279,7 +266,7 @@ export default function MobileFeedDrawer({
 
   const summary = activeTab === "unread"
     ? { label:"Unread", count: totalUnread, page:"all" }
-    : activeTab === "starred"
+    : activeTab === "saved"
     ? { label:"Saved", count: savedItems.length, page:"readlater" }
     : { label:"All Items", count: totalAllItems, page:"all" };
 
@@ -368,7 +355,7 @@ export default function MobileFeedDrawer({
             History
           </span>
         </button>
-      ) : activeTab === "starred" && summary.count > 0 ? null : (
+      ) : activeTab === "saved" && summary.count > 0 ? null : (
         <button
           onClick={() => navigate("readlater")}
           style={{
@@ -455,39 +442,12 @@ export default function MobileFeedDrawer({
         })}
       </div>
 
-      {/* Bottom segmented control: one capsule, highlight slides to the active tab */}
+      {/* Bottom segmented control */}
       <div style={{
         flexShrink:0, display:"flex", justifyContent:"center",
         padding:"8px 16px", paddingBottom:"calc(8px + env(safe-area-inset-bottom, 12px))",
       }}>
-        <div style={{ position:"relative", display:"grid", gridTemplateColumns:`repeat(${TABS.length}, 92px)`, padding:3, background:T.surface2, borderRadius:SHAPE.radiusPill }}>
-          <span aria-hidden="true" style={{
-            position:"absolute", top:3, bottom:3, left:3, width:92,
-            borderRadius:SHAPE.radiusPill, background:T.accentSurface,
-            transform:`translateX(${TABS.findIndex(t => t.key === activeTab) * 100}%)`,
-            transition:"transform .22s cubic-bezier(.22,.68,0,1)",
-          }} />
-          {TABS.map(tab => {
-            const isActive = activeTab === tab.key;
-            const color = isActive ? T.accent : T.textTertiary;
-            return (
-              <button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                aria-label={tab.label}
-                aria-pressed={isActive}
-                style={{
-                  position:"relative", display:"flex", alignItems:"center", justifyContent:"center", gap:6,
-                  height:38, padding:0, background:"none", border:"none", cursor:"pointer",
-                  color, fontFamily:"inherit", WebkitTapHighlightColor:"transparent",
-                }}
-              >
-                <TabIcon tabKey={tab.key} color={color} />
-                {isActive && <span style={{ fontSize:12, fontWeight:700 }}>{tab.label}</span>}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedTabs tabs={TABS} value={activeTab} onChange={setActiveTab} label="Filter feeds" />
       </div>
     </div>
   );

@@ -3,6 +3,10 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+## [2.1.7] — 2026-12-17 23:43
+
+- [UX] Inbox: Unread/Saved/All now use the same centered sliding control as the Feeds screen
+
 ## [2.1.6] — 2026-12-17 23:38
 
 - [Polish] Mobile Feeds screen: Saved uses the same bookmark icon as the rest of the app, "Archive" is now "History" to match the page it opens, and the back and add buttons are full 44px tap targets
