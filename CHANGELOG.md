@@ -3,7 +3,7 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
-## [Unreleased]
+## [2.1.3] — 2026-12-17 23:31
 
 - [Feature] Today now shows a highlight streak (consecutive days with a highlight) in place of the review-session count, with a nudge when today has none yet
 - [Fix] Reading-progress saves now surface Supabase errors (they were silently swallowed, so the caller's error handler never ran)
