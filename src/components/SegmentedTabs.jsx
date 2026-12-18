@@ -15,11 +15,11 @@ function TabIcon({ tabKey, color }) {
   );
 }
 
-// One capsule; the highlight slides to the active tab, which also shows its label.
+// No outer container; the highlight slides to the active tab, which also shows its label.
 export default function SegmentedTabs({ tabs, value, onChange, label }) {
   const { T } = useTheme();
   return (
-    <div role="tablist" aria-label={label} style={{ position:"relative", display:"grid", gridTemplateColumns:`repeat(${tabs.length}, 92px)`, padding:3, background:T.surface2, borderRadius:SHAPE.radiusPill }}>
+    <div role="tablist" aria-label={label} style={{ position:"relative", display:"grid", gridTemplateColumns:`repeat(${tabs.length}, 92px)`, padding:3 }}>
       <span aria-hidden="true" style={{
         position:"absolute", top:3, bottom:3, left:3, width:92,
         borderRadius:SHAPE.radiusPill, background:T.accentSurface,

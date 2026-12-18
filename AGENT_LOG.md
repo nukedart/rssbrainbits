@@ -70,3 +70,4 @@ Each row is one `/iterate` run. Token costs are for the full Claude Code session
 | 2026-12-17 | v2.1.6 | Polish | Feeds drawer: bookmark icon, History label, 44px header buttons | `MobileFeedDrawer.jsx` | — |
 | 2026-12-17 | v2.1.7 | UX | Shared SegmentedTabs; Inbox filter tabs centered to match Feeds drawer | `SegmentedTabs.jsx`, `InboxPage.jsx` | — |
 | 2026-12-18 | v2.1.8 | Polish | Sliding bottom-bar highlight; compact Feeds header; tab order matches Inbox | `BottomNav.jsx`, `MobileFeedDrawer.jsx` | — |
+| 2026-12-18 | v2.1.9 | Polish | Removed outer capsule around Unread/Saved/All tabs | `SegmentedTabs.jsx:22` | — |

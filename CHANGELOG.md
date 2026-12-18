@@ -3,6 +3,10 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+## [2.1.9] — 2026-12-18 09:34
+
+- [Polish] Removed the outer capsule around the Unread/Saved/All tabs (Inbox and Feeds screen) for a more minimal look
+
 ## [2.1.8] — 2026-12-18 04:34
 
 - [Nav] Bottom bar: the highlight now slides between tabs, matching the Unread/Saved/All control
