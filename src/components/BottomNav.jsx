@@ -172,7 +172,7 @@ export default function BottomNav({
         }
 
         if (special === "more") {
-          const isActive = active === "history" || active === "analytics" || active === "settings";
+          const isActive = ["readlater", "manage-feeds", "history", "analytics", "settings"].includes(active);
           return (
             <button
               key="more"

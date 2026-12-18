@@ -3,6 +3,10 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+## [2.1.4] — 2026-12-17 23:32
+
+- [Nav] Mobile: Saved is now in the More menu (it was only reachable through the feed drawer), and the More tab stays highlighted on Saved and Manage Feeds
+
 ## [2.1.3] — 2026-12-17 23:31
 
 - [Feature] Today now shows a highlight streak (consecutive days with a highlight) in place of the review-session count, with a nudge when today has none yet

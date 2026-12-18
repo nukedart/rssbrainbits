@@ -7,6 +7,9 @@ import { SHAPE } from "../lib/tokens";
 const HistoryIcon = () => (
   <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5l2 1.5"/></svg>
 );
+const SavedIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 2h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1.5.87L8 11.5l-4.5 2.37A1 1 0 0 1 2 13V3a1 1 0 0 1 1-1z"/></svg>
+);
 const AnalyticsIcon = () => (
   <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="9" width="3" height="5" rx="1"/><rect x="6.5" y="5" width="3" height="9" rx="1"/><rect x="11" y="2" width="3" height="12" rx="1"/></svg>
 );
@@ -18,6 +21,7 @@ const SourcesIcon = () => (
 );
 
 const ITEMS = [
+  { id: "readlater",    label: "Saved",        Icon: SavedIcon     },
   { id: "manage-feeds", label: "Manage Feeds", Icon: SourcesIcon   },
   { id: "history",      label: "History",      Icon: HistoryIcon   },
   { id: "analytics",    label: "Stats",         Icon: AnalyticsIcon },
