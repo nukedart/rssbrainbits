@@ -196,8 +196,8 @@ function SectionLabel({ label, action, actionTitle, expanded, onToggleCollapse, 
 }
 
 const TABS = [
-  { key:"saved", label:"Saved" },
   { key:"unread", label:"Unread" },
+  { key:"saved", label:"Saved" },
   { key:"all", label:"All" },
 ];
 
@@ -233,7 +233,6 @@ export default function MobileFeedDrawer({
     return () => { cancelled = true; };
   }, [user?.id]);
 
-  const timeLabel = useMemo(() => "Today at " + new Date().toLocaleTimeString([], { hour:"numeric", minute:"2-digit" }), []);
   const uncategorized = useMemo(() => feeds.filter(f => !f.folder_id), [feeds]);
   const totalUnread = useMemo(() => Object.values(feedUnreadCounts).reduce((s, n) => s + n, 0), [feedUnreadCounts]);
 
@@ -284,7 +283,7 @@ export default function MobileFeedDrawer({
       }}
     >
       {/* Top bar */}
-      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", padding:"8px 6px 0", flexShrink:0 }}>
+      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", padding:"4px 6px", flexShrink:0 }}>
         <button
           onClick={onClose}
           aria-label="Close"
@@ -292,6 +291,7 @@ export default function MobileFeedDrawer({
         >
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
         </button>
+        <h1 style={{ margin:0, fontSize:17, fontWeight:700, color:T.text, letterSpacing:"-.02em" }}>Feeds</h1>
         <button
           onClick={onAddSource}
           aria-label="Add source"
@@ -299,12 +299,6 @@ export default function MobileFeedDrawer({
         >
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M10 4v12M4 10h12"/></svg>
         </button>
-      </div>
-
-      {/* Header block */}
-      <div style={{ textAlign:"center", padding:"4px 20px 14px", flexShrink:0 }}>
-        <div style={{ fontSize:28, fontWeight:800, color:T.text, letterSpacing:"-.02em" }}>Feeds</div>
-        <div style={{ fontSize:13, color:T.textTertiary, marginTop:4 }}>{timeLabel}</div>
       </div>
 
       {/* Summary row */}

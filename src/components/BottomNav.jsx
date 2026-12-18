@@ -77,6 +77,9 @@ function CountBadge({ count, T }) {
   );
 }
 
+const SLOT = 54; // button width: 28px icon + 12px padding + 1px either side
+const MORE_PAGES = ["readlater", "manage-feeds", "history", "analytics", "settings"];
+
 export default function BottomNav({
   active,
   onNavigate,
@@ -132,8 +135,14 @@ export default function BottomNav({
     maxWidth: "calc(100vw - 32px)",
   };
 
+  // Index of the current tab, for the sliding highlight (-1 hides it)
+  const activeIndex = NAV_ITEMS.findIndex(({ id }) =>
+    id === "more" ? MORE_PAGES.includes(active)
+    : id === "inbox" ? active === "inbox" || /^(folder|feed|smart):/.test(active)
+    : id === active);
+
   const btnStyle = (isActive, isDisabled) => ({
-    display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+    position: "relative", width: SLOT, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
     padding: "8px 1px",
     border: "none",
     background: "transparent",
@@ -149,6 +158,13 @@ export default function BottomNav({
 
   return (
     <nav aria-label="Main navigation" style={{ ...pillBase, padding: "0 6px" }}>
+      <span aria-hidden="true" style={{
+        position: "absolute", top: 8, left: 7, width: SLOT - 2, height: 44,
+        borderRadius: 10, background: T.accentSurface,
+        opacity: activeIndex < 0 ? 0 : 1,
+        transform: `translateX(${Math.max(activeIndex, 0) * SLOT}px)`,
+        transition: "transform .22s cubic-bezier(.22,.68,0,1), opacity .14s",
+      }} />
       {NAV_ITEMS.map(({ id, Icon, label, special }) => {
 
         if (special === "feeds") {
@@ -164,7 +180,7 @@ export default function BottomNav({
               onTouchEnd={e => { e.currentTarget.style.opacity = "1"; }}
               onTouchCancel={e => { e.currentTarget.style.opacity = "1"; }}
             >
-              <span style={{ display: "flex", background: isActive ? T.accentSurface : "transparent", borderRadius: 10, padding: "8px 12px", transition: "background .14s" }}>
+              <span style={{ display: "flex", padding: "8px 12px" }}>
                 <Icon size={28} sw={isActive ? 1.7 : 1.4} />
               </span>
             </button>
@@ -172,7 +188,7 @@ export default function BottomNav({
         }
 
         if (special === "more") {
-          const isActive = ["readlater", "manage-feeds", "history", "analytics", "settings"].includes(active);
+          const isActive = MORE_PAGES.includes(active);
           return (
             <button
               key="more"
@@ -184,7 +200,7 @@ export default function BottomNav({
               onTouchEnd={e => { e.currentTarget.style.opacity = "1"; }}
               onTouchCancel={e => { e.currentTarget.style.opacity = "1"; }}
             >
-              <span style={{ display: "flex", background: isActive ? T.accentSurface : "transparent", borderRadius: 10, padding: "8px 12px", transition: "background .14s" }}>
+              <span style={{ display: "flex", padding: "8px 12px" }}>
                 <Icon size={28} sw={isActive ? 1.7 : 1.4} />
               </span>
             </button>
@@ -204,7 +220,7 @@ export default function BottomNav({
             onTouchCancel={e => { e.currentTarget.style.opacity = "1"; }}
           >
             <span style={{ position: "relative", display: "flex" }}>
-              <span style={{ display: "flex", background: isActive ? T.accentSurface : "transparent", borderRadius: 10, padding: "8px 12px", transition: "background .14s" }}>
+              <span style={{ display: "flex", padding: "8px 12px" }}>
                 <Icon size={28} sw={isActive ? 1.7 : 1.4} filled={isActive} />
               </span>
               {id === "inbox" && unreadCount > 0 && !isActive && (

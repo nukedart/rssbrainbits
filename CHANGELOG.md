@@ -3,6 +3,11 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+## [2.1.8] — 2026-12-18 04:34
+
+- [Nav] Bottom bar: the highlight now slides between tabs, matching the Unread/Saved/All control
+- [Polish] Mobile Feeds screen: compact one-line header (more feeds visible); tabs are ordered Unread, Saved, All like the Inbox
+
 ## [2.1.7] — 2026-12-17 23:43
 
 - [UX] Inbox: Unread/Saved/All now use the same centered sliding control as the Feeds screen
