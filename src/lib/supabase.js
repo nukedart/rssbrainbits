@@ -499,6 +499,15 @@ export async function getAllHighlights(userId, limit = 500) {
 }
 
 
+// Creation times only, newest first — enough to compute the highlight streak.
+export async function getHighlightDates(userId) {
+  const { data, error } = await supabase
+    .from("highlights").select("created_at").eq("user_id", userId)
+    .order("created_at", { ascending: false }).limit(1000);
+  if (error) throw error;
+  return data.map(h => h.created_at);
+}
+
 export async function getHighlightReviews(userId, limit = 200) {
   const { data, error } = await supabase
     .from("highlight_reviews").select("*").eq("user_id", userId)
@@ -526,10 +535,11 @@ export async function getReadingProgress(userId, articleUrl) {
 }
 
 export async function setReadingProgress(userId, articleUrl, progress) {
-  await supabase.from("reading_progress").upsert(
+  const { error } = await supabase.from("reading_progress").upsert(
     { user_id: userId, article_url: articleUrl, progress, updated_at: new Date().toISOString() },
     { onConflict: "user_id,article_url" }
   );
+  if (error) throw error;
 }
 
 // ── Feed folders ──────────────────────────────────────────────

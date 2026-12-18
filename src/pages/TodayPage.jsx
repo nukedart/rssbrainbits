@@ -1,8 +1,9 @@
 import { useState, Fragment, useEffect, useMemo, lazy, Suspense } from "react";
+import { highlightStreak } from "../lib/streak";
 import { useTheme } from "../hooks/useTheme";
 import { useAuth } from "../hooks/useAuth";
 import { useBreakpoint } from "../hooks/useBreakpoint.js";
-import { getReadingStats, getHighlightReviews, getSaved, getHistory } from "../lib/supabase";
+import { getReadingStats, getHighlightDates, getHighlightReviews, getSaved, getHistory } from "../lib/supabase";
 import { SHAPE } from "../lib/tokens";
 
 const ContentViewer = lazy(() => import("../components/ContentViewer"));
@@ -69,7 +70,7 @@ export default function TodayPage({ feeds = [], onNavigate, feedUnreadCounts = {
   const { user }     = useAuth();
   const { isMobile } = useBreakpoint();
 
-  const [streak, setStreak]         = useState(0);
+  const [streak, setStreak]         = useState({ streak: 0, doneToday: false });
   const [thisWeek, setThisWeek]     = useState(0);
   const [reviewDue, setReviewDue]   = useState(null);
   const [savedItems, setSavedItems] = useState(null);
@@ -79,10 +80,6 @@ export default function TodayPage({ feeds = [], onNavigate, feedUnreadCounts = {
 
   useEffect(() => {
     if (!user) return;
-    try {
-      const raw = localStorage.getItem(`fb-streak-${user.id}`);
-      setStreak(raw ? (JSON.parse(raw).streak ?? 0) : 0);
-    } catch {}
     try {
       const rs = JSON.parse(localStorage.getItem(`fb-highlight-reviews-${user.id}`) || "null");
       if (rs) {
@@ -101,7 +98,11 @@ export default function TodayPage({ feeds = [], onNavigate, feedUnreadCounts = {
       getHighlightReviews(user.id),
       getSaved(user.id, 200),
       getHistory(user.id, 100),
-    ]).then(([statsRes, reviewsRes, savedRes, historyRes]) => {
+      getHighlightDates(user.id),
+    ]).then(([statsRes, reviewsRes, savedRes, historyRes, datesRes]) => {
+      if (datesRes.status === "fulfilled") {
+        setStreak(highlightStreak(datesRes.value));
+      }
       if (statsRes.status === "fulfilled") {
         setThisWeek(statsRes.value.thisWeek ?? 0);
       }
@@ -157,13 +158,16 @@ export default function TodayPage({ feeds = [], onNavigate, feedUnreadCounts = {
           <div style={{ fontSize: 15, color: T.textTertiary, marginTop: 4 }}>
             {dateLabel}
           </div>
-          {(streak > 0 || thisWeek > 0) && (
+          {(streak.streak > 0 || thisWeek > 0) && (
             <div style={{ display: "flex", gap: 16, alignItems: "baseline", marginTop: 12, fontSize: 13, color: T.textTertiary }}>
-              {streak > 0 && (
-                <span><span style={{ color: T.textSecondary, fontWeight: 500 }}>{streak}</span> day{streak !== 1 ? "s" : ""} streak</span>
+              {streak.streak > 0 && (
+                <span>
+                  <span style={{ color: T.textSecondary, fontWeight: 500 }}>{streak.streak}</span>-day highlight streak
+                  {!streak.doneToday && " · highlight today to keep it"}
+                </span>
               )}
               {thisWeek > 0 && (
-                <span><span style={{ color: T.textSecondary, fontWeight: 500 }}>{thisWeek}</span> this week</span>
+                <span><span style={{ color: T.textSecondary, fontWeight: 500 }}>{thisWeek}</span> read this week</span>
               )}
             </div>
           )}

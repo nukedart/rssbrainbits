@@ -63,3 +63,5 @@ Each row is one `/iterate` run. Token costs are for the full Claude Code session
 | 2026-12-17 | v[next] | Perf | Article loading: measured Worker vs public proxies (Worker 0.25-0.8s, public proxies dead), hedged proxy race + Worker retry, pinned offline cache for saved items + backfill, idle chunk warm-up (branch `perf/article-loading`, not merged) | `fetchers.js`, `hedgedRace.js`, `offlineCache.js`, `InboxPage.jsx`, `ReadLaterPage.jsx` | — |
 | 2026-12-17 | v[next] | Feature | PWA Web Share Target: share a link from any app to save it | `manifest.json`, `shareTarget.js`, `App.jsx` | — |
 | 2026-12-17 | v[next] | Security | Worker: Supabase-session auth on AI routes + robust SSRF host check; client sends bearer token | `cloudflare-worker/security.js`, `worker.js`, `fetchers.js` | — |
+| 2026-12-17 | v[next] | Fix | setReadingProgress now throws on Supabase error; backlog security items ticked | `supabase.js:529`, `BACKLOG.md` | — |
+| 2026-12-17 | v[next] | Feature | Highlight streak on Today (local calendar days, from highlights.created_at) | `streak.js`, `TodayPage.jsx`, `supabase.js` | — |
