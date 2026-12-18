@@ -202,8 +202,8 @@ const TABS = [
 
 function TabIcon({ tabKey, color }) {
   if (tabKey === "starred") return (
-    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M10 2.5l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4-3.9-3.8 5.4-.8L10 2.5z"/>
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 2h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1.5.87L8 11.5l-4.5 2.37A1 1 0 0 1 2 13V3a1 1 0 0 1 1-1z"/>
     </svg>
   );
   if (tabKey === "unread") return (
@@ -297,18 +297,18 @@ export default function MobileFeedDrawer({
       }}
     >
       {/* Top bar */}
-      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", padding:"14px 12px 0", flexShrink:0 }}>
+      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", padding:"8px 6px 0", flexShrink:0 }}>
         <button
           onClick={onClose}
           aria-label="Close"
-          style={{ background:"none", border:"none", padding:"6px", cursor:"pointer", color:T.text, display:"flex", alignItems:"center", WebkitTapHighlightColor:"transparent" }}
+          style={{ background:"none", border:"none", width:44, height:44, justifyContent:"center", padding:0, cursor:"pointer", color:T.text, display:"flex", alignItems:"center", WebkitTapHighlightColor:"transparent" }}
         >
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
         </button>
         <button
           onClick={onAddSource}
           aria-label="Add source"
-          style={{ background:"none", border:"none", padding:"6px", cursor:"pointer", color:T.text, display:"flex", alignItems:"center", WebkitTapHighlightColor:"transparent" }}
+          style={{ background:"none", border:"none", width:44, height:44, justifyContent:"center", padding:0, cursor:"pointer", color:T.text, display:"flex", alignItems:"center", WebkitTapHighlightColor:"transparent" }}
         >
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M10 4v12M4 10h12"/></svg>
         </button>
@@ -344,7 +344,7 @@ export default function MobileFeedDrawer({
         </button>
       )}
 
-      {/* Archive / Saved row */}
+      {/* History / Saved row */}
       {activeTab === "all" ? (
         <button
           onClick={() => navigate("history")}
@@ -365,7 +365,7 @@ export default function MobileFeedDrawer({
             <path d="M8 11h4"/>
           </svg>
           <span style={{ flex:1, fontSize:17, fontWeight: active === "history" ? 700 : 500, color: active === "history" ? T.accent : T.textSecondary, letterSpacing:"-.02em" }}>
-            Archive
+            History
           </span>
         </button>
       ) : activeTab === "starred" && summary.count > 0 ? null : (
