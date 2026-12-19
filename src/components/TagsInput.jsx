@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
 import { useTheme } from "../hooks/useTheme";
+import { normalizeTag } from "../lib/tags";
 
 export default function TagsInput({ tags, onAdd, onRemove, allTags = [], onTagClick }) {
   const { T } = useTheme();
@@ -12,7 +13,7 @@ export default function TagsInput({ tags, onAdd, onRemove, allTags = [], onTagCl
     .slice(0, 5);
 
   function submit(tag) {
-    const clean = tag.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+    const clean = normalizeTag(tag);
     if (!clean || tags.includes(clean)) return;
     onAdd(clean);
     setInput("");

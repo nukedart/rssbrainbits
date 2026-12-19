@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { normalizeTag, matchesTag, renameSubtree } from "./tags";
 
 const SUPABASE_URL     = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -153,22 +154,28 @@ export async function updateHighlightTags(highlightId, tags) {
   if (error) throw error;
 }
 
-export function normalizeTag(tag) {
-  return String(tag || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
-}
+export { normalizeTag };
 
-// Rewrite tag `from` across all of a user's highlights: to=normalized tag (rename/merge) or null (delete).
-// Tags are deduplicated. Returns [{ id, tags }] for every changed highlight.
+// Rewrite tag `from` and its sub-tags across all of a user's highlights: to=normalized tag
+// (rename/merge) or null (delete). Tags are deduplicated. Returns [{ id, tags }] for every changed highlight.
 export async function replaceTagAcrossHighlights(userId, from, to = null) {
   const src = normalizeTag(from);
   const dst = to == null ? null : normalizeTag(to);
   if (!src || (to != null && !dst)) throw new Error("Invalid tag");
-  const { data, error } = await supabase
-    .from("highlights").select("id, tags").eq("user_id", userId).contains("tags", [src]);
-  if (error) throw error;
+  // Array columns can't be prefix-matched (and a parent may have no exact rows), so scan in pages.
+  const PAGE = 1000;
+  const matches = [];
+  for (let start = 0; ; start += PAGE) {
+    const { data, error } = await supabase
+      .from("highlights").select("id, tags").eq("user_id", userId)
+      .order("id").range(start, start + PAGE - 1);
+    if (error) throw error;
+    matches.push(...(data || []).filter(h => (h.tags || []).some(t => matchesTag(t, src))));
+    if ((data || []).length < PAGE) break;
+  }
   const changed = [];
-  for (const h of data || []) {
-    const next = [...new Set((h.tags || []).flatMap(t => t === src ? (dst ? [dst] : []) : [t]))];
+  for (const h of matches) {
+    const next = renameSubtree(h.tags, src, dst);
     await updateHighlightTags(h.id, next);
     changed.push({ id: h.id, tags: next });
   }

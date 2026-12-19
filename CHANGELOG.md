@@ -3,6 +3,10 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+## [2.1.10] — 2026-12-19 00:42
+
+- [Feature] Nested tags: name a tag like `philosophy/stoicism` to group it under a parent; opening, renaming or deleting the parent includes its sub-tags
+
 ## [2.1.9] — 2026-12-18 09:34
 
 - [Polish] Removed the outer capsule around the Unread/Saved/All tabs (Inbox and Feeds screen) for a more minimal look

@@ -29,8 +29,8 @@ Full-app audit (UX, perf, backend/security, competitive gap, test coverage). All
 - [x] **Annotation-specific streak (not reading streak)** — `src/pages/TodayPage.jsx:72-84` currently tracks a streak of articles *read*. The product's primary action is highlighting, not consumption — a streak tied to highlights/notes created would reinforce the actual habit loop the app is designed around.
 - [x] **Silent error swallowing in supabase.js** — 52 of 54 `{ data, error }` destructures (e.g. `supabase.js:80,94,102,116,125,146,151,156,179,241,556`) never check `error` — failed writes fail silently while the UI reports success. Worth a pass adding error surfacing (toast/console) at least for writes.
 - [ ] **Daily/weekly email digest of due review cards** — Review currently only surfaces cards when the user opens the page, so due cards can silently pile up. Readwise's email nudge is their strongest retention lever for the same review-loop problem.
-- [ ] **Hierarchical/nested tags** — tags are currently flat; the Zettelkasten indexing philosophy the product is modeled on relies on a hierarchy, not just flat labels.
-- [ ] **Test coverage for `src/lib/supabase.js` and `src/lib/fetchers.js`** — both at 0% coverage (938 and 666 lines respectively) despite being the two most critical files (DB access, RSS fetch, AI summaries). Everything else in `src/lib` that _has_ tests is at 100% statement coverage, so this is a real gap, not a general deficiency.
+- [x] **Hierarchical/nested tags** — tags are currently flat; the Zettelkasten indexing philosophy the product is modeled on relies on a hierarchy, not just flat labels.
+- [x] **Test coverage for `src/lib/supabase.js` and `src/lib/fetchers.js`** — both at 0% coverage (938 and 666 lines respectively) despite being the two most critical files (DB access, RSS fetch, AI summaries). Everything else in `src/lib` that _has_ tests is at 100% statement coverage, so this is a real gap, not a general deficiency.
 
 ### Large effort
 

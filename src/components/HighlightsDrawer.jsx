@@ -4,6 +4,7 @@ import { useTheme } from "../hooks/useTheme";
 import { HIGHLIGHT_COLORS } from "./SelectionToolbar";
 import { highlightsToMarkdown, copyToClipboard, downloadFile } from "../lib/exportUtils.js";
 import { SHAPE } from "../lib/tokens";
+import { normalizeTag } from "../lib/tags";
 
 export default function HighlightsDrawer({ highlights, onSelectHighlight, onClose, onUpdateTags, articleTitle, articleUrl }) {
   const { T } = useTheme();
@@ -14,7 +15,7 @@ export default function HighlightsDrawer({ highlights, onSelectHighlight, onClos
   const [tagInput, setTagInput] = useState("");
 
   function commitTag(h) {
-    const tag = tagInput.trim().toLowerCase().replace(/[^a-z0-9-]/g, "");
+    const tag = normalizeTag(tagInput);
     if (tag && !(h.tags || []).includes(tag)) {
       onUpdateTags(h.id, [...(h.tags || []), tag]);
     }

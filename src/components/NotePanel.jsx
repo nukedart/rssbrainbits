@@ -5,6 +5,7 @@ import { Button } from "./UI";
 import { HIGHLIGHT_COLORS } from "./SelectionToolbar";
 import { suggestTags } from "../lib/fetchers";
 import { SHAPE } from "../lib/tokens";
+import { trimSegments } from "../lib/tags";
 
 export default function NotePanel({ highlight, onSave, onDelete, onClose, onUpdateTags }) {
   const { T } = useTheme();
@@ -31,7 +32,7 @@ export default function NotePanel({ highlight, onSave, onDelete, onClose, onUpda
   if (!highlight) return null;
 
   function commitTag() {
-    const t = tagInput.trim().toLowerCase().replace(/\s+/g, " ");
+    const t = trimSegments(tagInput.toLowerCase().replace(/\s+/g, " "));
     if (t && !tags.includes(t)) {
       const next = [...tags, t];
       setTags(next);

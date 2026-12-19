@@ -8,11 +8,12 @@ import { useBreakpoint } from "../hooks/useBreakpoint.js";
 import { Spinner } from "../components/UI";
 import TagsInput from "../components/TagsInput";
 import ThemeGraph from "../components/ThemeGraph";
-import { getAllHighlights, addHighlight, updateHighlightNote, updateHighlightTags, deleteHighlight, deleteHighlights, getHighlightReviews, replaceTagAcrossHighlights, normalizeTag } from "../lib/supabase";
+import { getAllHighlights, addHighlight, updateHighlightNote, updateHighlightTags, deleteHighlight, deleteHighlights, getHighlightReviews, replaceTagAcrossHighlights } from "../lib/supabase";
 import { HIGHLIGHT_COLORS } from "../components/SelectionToolbar";
 import { askQuestion } from "../lib/fetchers";
 import { SHAPE } from "../lib/tokens";
 import { relatedHighlights, coOccurringTags } from "../lib/zettel";
+import { normalizeTag, matchesTag, highlightHasTag, rollUpTags, renameSubtree, withAncestors, buildTagTree } from "../lib/tags";
 
 const AVATAR_COLORS = ["#2F6FED","#AA8439","#65D5C4","#8B5CF6","#EF4444","#22C55E","#F97316","#EC4899"];
 function themeAvatar(name) {
@@ -77,6 +78,9 @@ export default function CardsPage() {
     [...new Set(highlights.flatMap(h => h.tags || []))].sort(),
   [highlights]);
 
+  // Includes parents that exist only through their sub-tags.
+  const manageTags = useMemo(() => withAncestors(allExistingTags), [allExistingTags]);
+
   const dueSet = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);
     const s = new Set();
@@ -96,7 +100,9 @@ export default function CardsPage() {
   [edgePair, highlights]);
 
   const relatedThemes = useMemo(() =>
-    (selectedTheme && selectedTheme !== "__untagged__") ? coOccurringTags(selectedTheme, highlights, 6) : [],
+    (selectedTheme && selectedTheme !== "__untagged__")
+      ? coOccurringTags(selectedTheme, highlights.map(h => ({ ...h, tags: rollUpTags(h.tags, selectedTheme) })), 6)
+      : [],
   [selectedTheme, highlights]);
 
   async function saveNote(h) {
@@ -112,8 +118,9 @@ export default function CardsPage() {
       const changed = await replaceTagAcrossHighlights(user.id, from, to);
       const map = new Map(changed.map(c => [c.id, c.tags]));
       setHighlights(prev => prev.map(x => map.has(x.id) ? { ...x, tags: map.get(x.id) } : x));
-      if (selectedTheme === from) setSelectedTheme(to || null);
-      if (lastTheme === from) setLastTheme(to || null);
+      const retag = t => (t && matchesTag(t, from)) ? (renameSubtree([t], from, to)[0] || null) : t;
+      setSelectedTheme(retag);
+      setLastTheme(retag);
     } catch { window.alert("Could not update tags. Please try again."); }
     setManageTag(null); setManageInput("");
   }
@@ -152,7 +159,7 @@ export default function CardsPage() {
 
   async function handleBulkAddTag() {
     if (selectedIds.size === 0) return;
-    const tag = window.prompt("Tag name")?.trim();
+    const tag = normalizeTag(window.prompt("Tag name"));
     if (!tag) return;
     const updates = highlights
       .filter(h => selectedIds.has(h.id))
@@ -184,8 +191,11 @@ export default function CardsPage() {
 
   function handleExport() {
     const today = new Date().toISOString().slice(0, 10);
-    const lines = [`# Feedbox Highlights`, `*Exported ${today} · ${highlights.length} highlight${highlights.length !== 1 ? "s" : ""} · ${buckets.length} theme${buckets.length !== 1 ? "s" : ""}*`, ""];
-    buckets.forEach(([tag, cards]) => {
+    const sections = buckets
+      .map(([tag, cards]) => [tag, cards.filter(h => h.tags.includes(tag))])
+      .filter(([, cards]) => cards.length);
+    const lines = [`# Feedbox Highlights`, `*Exported ${today} · ${highlights.length} highlight${highlights.length !== 1 ? "s" : ""} · ${sections.length} theme${sections.length !== 1 ? "s" : ""}*`, ""];
+    sections.forEach(([tag, cards]) => {
       lines.push(`## ${tag}`, "");
       cards.forEach(h => {
         lines.push(`> ${(h.passage || "").replace(/\n/g, "\n> ")}`, "");
@@ -217,7 +227,7 @@ export default function CardsPage() {
     setChatAnswer(null);
     const themeCards = selectedTheme === "__untagged__"
       ? untagged
-      : buckets.find(([t]) => t === selectedTheme)?.[1] || [];
+      : highlights.filter(h => highlightHasTag(h, selectedTheme));
     const context = themeCards
       .map(h => `Passage: ${h.passage}${h.note ? `\nNote: ${h.note}` : ""}`)
       .join("\n\n");
@@ -258,23 +268,10 @@ export default function CardsPage() {
       .finally(() => setLoading(false));
   }, [user]);
 
-  const buckets = useMemo(() => {
-    const map = {};
-    highlights.forEach(h => {
-      (h.tags || []).forEach(tag => {
-        if (!map[tag]) map[tag] = [];
-        map[tag].push(h);
-      });
-    });
-    let entries = Object.entries(map);
-    if (filterQuery.trim()) {
-      const q = filterQuery.trim().toLowerCase();
-      entries = entries.filter(([t]) => t.toLowerCase().includes(q));
-    }
-    return entries.sort((a, b) => sortAZ
-      ? a[0].localeCompare(b[0])
-      : b[1].length - a[1].length);
-  }, [highlights, sortAZ, filterQuery]);
+  const themeTree = useMemo(() =>
+    buildTagTree(highlights, { sortAZ, query: filterQuery }),
+  [highlights, sortAZ, filterQuery]);
+  const buckets = useMemo(() => themeTree.map(n => [n.tag, n.cards]), [themeTree]);
 
   const untagged = useMemo(() =>
     highlights.filter(h => !(h.tags || []).length),
@@ -332,7 +329,7 @@ export default function CardsPage() {
   if (selectedTheme) {
     const allCards = selectedTheme === "__untagged__"
       ? untagged
-      : buckets.find(([t]) => t === selectedTheme)?.[1] || [];
+      : highlights.filter(h => highlightHasTag(h, selectedTheme));
 
     const cards = dCardSearch.trim()
       ? allCards.filter(h => {
@@ -1070,12 +1067,16 @@ export default function CardsPage() {
                       <div style={{ fontSize: 16, fontWeight: 600 }}>Manage tags</div>
                       <button onClick={() => { setManageOpen(false); setManageTag(null); }} style={{ minHeight: 44, minWidth: 44, background: "none", border: "none", color: T.textSecondary, fontSize: 14, fontFamily: "inherit", cursor: "pointer" }}>Done</button>
                     </div>
-                    {allExistingTags.map(tag => (
+                    {manageTags.map(tag => (
                       <div key={tag} style={{ borderTop: `1px solid ${T.border}` }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 44 }}>
-                          <span style={{ flex: 1, fontSize: 15 }}>#{tag}</span>
+                          <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere", fontSize: 15, paddingLeft: (tag.split("/").length - 1) * 16 }}>#{tag}</span>
                           <button onClick={() => { setManageTag(manageTag?.tag === tag ? null : { tag, mode: "rename" }); setManageInput(tag); }} style={{ minHeight: 44, minWidth: 44, background: "none", border: "none", color: T.accent, fontSize: 14, fontFamily: "inherit", cursor: "pointer" }}>Edit</button>
-                          <button onClick={() => applyTagChange(tag, null, `Delete tag #${tag} from all cards? The cards themselves are kept.`)} style={{ minHeight: 44, minWidth: 44, background: "none", border: "none", color: T.danger, fontSize: 14, fontFamily: "inherit", cursor: "pointer" }}>Delete</button>
+                          <button onClick={() => {
+                            const subs = manageTags.filter(t => t !== tag && matchesTag(t, tag)).length;
+                            const extra = subs ? ` and its ${subs} sub-tag${subs !== 1 ? "s" : ""}` : "";
+                            applyTagChange(tag, null, `Delete tag #${tag}${extra} from all cards? The cards themselves are kept.`);
+                          }} style={{ minHeight: 44, minWidth: 44, background: "none", border: "none", color: T.danger, fontSize: 14, fontFamily: "inherit", cursor: "pointer" }}>Delete</button>
                         </div>
                         {manageTag?.tag === tag && (
                           <div style={{ display: "flex", gap: 8, paddingBottom: 10 }}>
@@ -1083,21 +1084,22 @@ export default function CardsPage() {
                             <button onClick={() => {
                               const to = normalizeTag(manageInput);
                               if (!to || to === tag) return;
-                              const merging = allExistingTags.includes(to);
+                              const merging = manageTags.includes(to);
                               applyTagChange(tag, to, merging ? `Merge #${tag} into #${to}? All cards tagged #${tag} will use #${to}.` : null);
-                            }} style={{ minHeight: 44, padding: "0 14px", borderRadius: SHAPE.radiusSm, border: "none", background: T.accent, color: "#fff", fontSize: 14, fontFamily: "inherit", cursor: "pointer" }}>{allExistingTags.includes(normalizeTag(manageInput)) && normalizeTag(manageInput) !== tag ? "Merge" : "Rename"}</button>
+                            }} style={{ minHeight: 44, padding: "0 14px", borderRadius: SHAPE.radiusSm, border: "none", background: T.accent, color: "#fff", fontSize: 14, fontFamily: "inherit", cursor: "pointer" }}>{manageTags.includes(normalizeTag(manageInput)) && normalizeTag(manageInput) !== tag ? "Merge" : "Rename"}</button>
                           </div>
                         )}
                       </div>
                     ))}
-                    <datalist id="manage-tag-options">{allExistingTags.map(t => <option key={t} value={t} />)}</datalist>
+                    <datalist id="manage-tag-options">{manageTags.map(t => <option key={t} value={t} />)}</datalist>
                   </div>
                 </div>
               )}
               {(() => {
                 const DOTS = ["#65D5C4", "#F2C462", "#EE9A8E", "#A99BE0"];
                 const cardStyle = { background: T.card, borderRadius: SHAPE.radiusCard, boxShadow: "0 1px 2px rgba(0,0,0,.05)", border: "none" };
-                const busiest = new Set([...buckets].sort((a, b) => b[1].length - a[1].length).slice(0, 3).filter(([, c]) => c.length > 1).map(([t]) => t));
+                // Only standalone tags are featured, so parents and children stay together in the list.
+                const busiest = new Set(themeTree.filter(n => !n.depth && !n.hasChildren).sort((a, b) => b.cards.length - a.cards.length).slice(0, 3).filter(n => n.cards.length > 1).map(n => n.tag));
                 const rowBtn = { display: "flex", alignItems: "center", gap: 12, width: "100%", background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontFamily: "inherit", color: T.text };
                 const open = t => { setLastTheme(t); setSelectedTheme(t); };
                 const countEl = (n, due) => (
@@ -1130,15 +1132,18 @@ export default function CardsPage() {
                     })}
                     {(rest.length > 0 || untagged.length > 0) && (
                       <div style={{ ...cardStyle, padding: "6px 20px" }}>
-                        {rest.map(([[theme, cards], i], k) => (
+                        {rest.map(([[theme, cards], i], k) => {
+                          const { name, depth } = themeTree[i];
+                          return (
                           <div key={theme} style={{ borderTop: k === 0 ? "none" : `1px solid ${T.border}`, margin: "0 -4px", padding: "0 4px" }}>
-                            <button onClick={() => open(theme)} style={{ ...rowBtn, minHeight: 48 }}>
+                            <button onClick={() => open(theme)} aria-label={depth ? `Open theme ${theme}, ${cards.length} card${cards.length !== 1 ? "s" : ""}` : undefined} style={{ ...rowBtn, minHeight: 48, paddingLeft: depth * 24 }}>
                               <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: "50%", background: DOTS[i % 4], flexShrink: 0 }} />
-                              <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{theme}</span>
+                              <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
                               {countEl(cards.length, cards.filter(c => dueSet.has(c.id)).length)}
                             </button>
                           </div>
-                        ))}
+                          );
+                        })}
                         {untagged.length > 0 && (
                           <div style={{ borderTop: rest.length ? `1px solid ${T.border}` : "none", margin: "0 -4px", padding: "0 4px" }}>
                             <button onClick={() => open("__untagged__")} style={{ ...rowBtn, minHeight: 48 }}>
