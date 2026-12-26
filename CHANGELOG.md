@@ -6,6 +6,7 @@ Format: `## [Unreleased]
 ## [Unreleased]
 
 - [Feature] New Feedbox app in `app/`, with a fresh design: a lead story and feed colors in the inbox, a full reader with highlights and listening, cards by theme, review, and quick notes, all on the existing account. Not part of the current build or deploy.
+- [Nav] New app: the phone tabs are now a floating pill
 
 ## [2.1.10] — 2026-12-19 00:42
 
