@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDialog } from "../../src/hooks/useDialog.js";
-import { COLORS, colorOf, initial, themeName, tileFor, toTag } from "./lib/format.js";
+import { useStore } from "./store.jsx";
+import { COLORS, colorOf, themeName, toTag } from "./lib/format.js";
 
 const P = {
   inbox: <><path d="M4 13l2.5-8h11L20 13v6H4z" /><path d="M4 13h5l1.5 2.5h3L15 13h5" /></>,
@@ -10,13 +11,16 @@ const P = {
   notes: <><path d="M5 4h14v10l-5 6H5z" /><path d="M19 14h-5v6M9 9h6" /></>,
   options: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
   plus: <path d="M12 5v14M5 12h14" />, close: <path d="M6 6l12 12M18 6L6 18" />,
-  down: <path d="M6 9l6 6 6-6" />, left: <path d="M14.5 6l-6 6 6 6" />,
+  left: <path d="M14.5 6l-6 6 6 6" />,
   back: <path d="M11 7l-5 5 5 5M18 7l-5 5 5 5" />, forward: <path d="M13 7l5 5-5 5M6 7l5 5-5 5" />,
   bookmark: <path d="M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z" />,
   pen: <><path d="M5 16l9.5-9.5 4 4L9 20H5z" /><path d="M13 21h7" /></>,
   refresh: <><path d="M4.5 12a7.5 7.5 0 0 1 13-5.1L19.5 9" /><path d="M19.5 4v5h-5M19.5 12a7.5 7.5 0 0 1-13 5.1L4.5 15" /><path d="M4.5 20v-5h5" /></>,
   search: <><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></>,
   export: <path d="M12 15V4M8 7.5L12 4l4 3.5M6 12v8h12v-8" />,
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />, checks: <path d="M2.5 12.5L7 17l9-9.5M12 16l1 1 8.5-9.5" />,
+  out: <><path d="M9 5H5v14h14v-4" /><path d="M13 4h7v7M20 4l-9 9" /></>,
+  stop: <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />,
   play: <path d="M8 5.5v13l10-6.5z" fill="currentColor" />, pause: <path d="M8 6h3v12H8zM14 6h3v12h-3z" fill="currentColor" strokeWidth="1" />,
 };
 export const Icon = ({ name, size = 24, fill }) => (
@@ -26,20 +30,7 @@ export const IconButton = ({ name, label, size, fill, className = "", ...rest })
   <button type="button" className={`icon-btn ${className}`} aria-label={label} title={label} {...rest}><Icon name={name} size={size} fill={fill} /></button>
 );
 
-export const Tile = ({ name, small }) => {
-  const [bg, fg] = tileFor(name);
-  return <span className={small ? "tile small" : "tile"} style={{ background: bg, color: fg }} aria-hidden="true">{initial(name)}</span>;
-};
-
-export function Ring({ value = 0, done }) {
-  return (
-    <svg className={done ? "ring done" : "ring"} width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
-      <circle className="ring-edge" cx="12" cy="12" r="10" strokeWidth="2" />
-      {!done && value > 0 && <circle className="ring-pie" cx="12" cy="12" r="3.5" fill="none" strokeWidth="7" strokeDasharray={`${Math.max(value, 6) / 100 * 21.99} 22`} transform="rotate(-90 12 12)" />}
-      {done && <path className="ring-tick" d="M7.5 12.4l3 3 6-6.4" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />}
-    </svg>
-  );
-}
+export const FeedDot = ({ name }) => <span className="feed-dot" style={{ background: useStore().colorOfFeed(name)[0] }} aria-hidden="true" />;
 
 export const Head = ({ title, detail, children }) => (
   <header className="head"><div className="head-row"><h1>{title}</h1><div className="head-actions">{children}</div></div>{detail && <p className="detail">{detail}</p>}</header>

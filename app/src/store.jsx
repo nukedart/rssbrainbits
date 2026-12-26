@@ -2,14 +2,14 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import * as api from "@api";
 import { checkLimit } from "../../src/lib/plan.js";
 import { enqueue, dequeue, flush, loadQueue } from "../../src/lib/reviewQueue.js";
-import { isHttp, hostOf } from "./lib/format.js";
+import { feedColor, isHttp, hostOf } from "./lib/format.js";
 import { rate } from "./lib/srs.js";
 
 const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
 
 const READABLE = new Set(["rss"]);
-const LOCAL_NOTES = id => `margin-notes-${id}`;
+const LOCAL_NOTES = id => `feedbox-new-notes-${id}`;
 const readLocal = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const writeLocal = (key, v) => { try { localStorage.setItem(key, JSON.stringify(v)); return true; } catch { return false; } };
 
@@ -33,7 +33,7 @@ export function StoreProvider({ user, children }) {
   const [reviews, setReviews] = useState({});
   const [notes, setNotes] = useState([]);
   const [notesOnDevice, setNotesOnDevice] = useState(false);
-  const [minutes, setMinutes] = useState(() => readLocal("margin-minutes", {}));
+  const [minutes, setMinutes] = useState(() => readLocal("feedbox-new-minutes", {}));
   const [toast, setToast] = useState(null);
   const toastTimer = useRef();
 
@@ -102,6 +102,9 @@ export function StoreProvider({ user, children }) {
     return m;
   }, [highlights]);
 
+  const feedOrder = useMemo(() => feeds.map(f => f.name || hostOf(f.url)), [feeds]);
+  const themeOrder = useMemo(() => [...new Set([...highlights, ...notes].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).flatMap(x => x.tags || []))], [highlights, notes]);
+
   const findArticle = url => articles.find(a => a.url === url) || saved.find(s => s.url === url)
     || (h => h && { url, title: h.article_title || hostOf(url), source: hostOf(url) })(highlights.find(h => h.article_url === url));
 
@@ -114,6 +117,21 @@ export function StoreProvider({ user, children }) {
     catch { flip(setRead, item.url, !on); flip(setJustRead, item.url, !on); say("That didn't save. Check your connection and try again."); }
   }
 
+  // Undo only brings back the ones this call changed.
+  async function markAll(items) {
+    const urls = items.map(a => a.url).filter(u => !read.has(u));
+    if (!urls.length) return;
+    const put = on => [setRead, setJustRead].forEach(set => set(s => { const n = new Set(s); urls.forEach(u => (on ? n.add(u) : n.delete(u))); return n; }));
+    put(true);
+    try {
+      for (let i = 0; i < urls.length; i += 200) await api.markAllRead(uid, urls.slice(i, i + 200));
+      say(`Marked ${urls.length} as read`, async () => {
+        put(false);
+        try { await pool(urls, 6, u => api.markUnread(uid, u)); } catch { say("Some articles are still marked as read. Check your connection."); }
+      });
+    } catch { put(false); say("That didn't save. Check your connection and try again."); }
+  }
+
   async function toggleSaved(item) {
     const before = saved, was = saved.some(s => s.url === item.url);
     if (!was) {
@@ -123,13 +141,13 @@ export function StoreProvider({ user, children }) {
     setSaved(s => was ? s.filter(x => x.url !== item.url) : [{ url: item.url, title: item.title, source: item.source, saved_at: new Date().toISOString() }, ...s]);
     try {
       await (was ? api.removeReadLater(uid, item.url) : api.addReadLater(uid, item));
-      say(was ? "Removed from Someday" : "Saved to Someday");
+      say(was ? "Removed from Saved" : "Saved");
     } catch { setSaved(before); say("That didn't save. Check your connection and try again."); }
   }
 
   function noteOpened(item, mins) {
     api.addToHistory(uid, item).catch(() => {});
-    if (mins) setMinutes(m => { const n = { ...m, [item.url]: mins }; writeLocal("margin-minutes", Object.fromEntries(Object.entries(n).slice(-400))); return n; });
+    if (mins) setMinutes(m => { const n = { ...m, [item.url]: mins }; writeLocal("feedbox-new-minutes", Object.fromEntries(Object.entries(n).slice(-400))); return n; });
   }
 
   async function saveProgress(url, pct) {
@@ -210,9 +228,9 @@ export function StoreProvider({ user, children }) {
     say("Note deleted");
   }
 
-  const value = { user, status, refreshing, feeds, feedErrors, articles, read, justRead, saved, progress, minutes, highlights, highlightCount,
+  const value = { colorOfFeed: name => feedColor(name, feedOrder), colorOfTheme: tag => feedColor(tag, themeOrder), user, status, refreshing, feeds, feedErrors, articles, read, justRead, saved, progress, minutes, highlights, highlightCount,
     reviews, notes, notesOnDevice, toast, say, hideToast: () => setToast(null), load, refresh: () => loadFeedItems(feeds, true),
-    findArticle, setArticleRead, toggleSaved, noteOpened, saveProgress, addFeedUrl, removeFeed, saveCard, removeCard, rateCard, saveNote, removeNote,
+    findArticle, setArticleRead, markAll, toggleSaved, noteOpened, saveProgress, addFeedUrl, removeFeed, saveCard, removeCard, rateCard, saveNote, removeNote,
     isReadable: f => READABLE.has(f.type) };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

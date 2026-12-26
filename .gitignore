@@ -13,8 +13,8 @@ node_modules/
 # dist/admin/, dist/icons/, dist/public files ARE tracked because
 # GitHub Pages deploys from dist/ via CI (see .github/workflows/main.yml).
 dist/assets/
-margin/dist/
-margin/dist-demo/
+app/dist/
+app/dist-demo/
 
 # ── Supabase CLI temp files ────────────────────────────────────
 supabase/.temp/

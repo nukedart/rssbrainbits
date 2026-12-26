@@ -5,7 +5,8 @@ import { allHighlightsToMarkdown, downloadFile } from "../../../src/lib/exportUt
 import { isDue } from "../lib/srs.js";
 import { hostOf, isHttp, plural, themeName } from "../lib/format.js";
 import { go, href } from "../router.js";
-import { Dot, Empty, Head, IconButton } from "../ui.jsx";
+import { Dot, Empty, Head, Icon, IconButton } from "../ui.jsx";
+import { NoteGrid } from "./Notes.jsx";
 import { CardSheet, NoteSheet } from "../sheets.jsx";
 
 const NONE = "~";
@@ -57,21 +58,21 @@ export default function Cards({ theme }) {
   const named = themes.filter(t => t.tag !== NONE && t.cards.length).length;
   return (
     <>
-      {theme && <a className="back" href={href("cards")}>All themes</a>}
+      {theme && <a className="back" href={href("cards")}><Icon name="left" size={20} />All themes</a>}
       <Head title={theme ? (theme === NONE ? "No theme yet" : themeName(theme)) : "Cards"}
-        detail={theme ? <>{plural(cards.length, "card")}{small.length > 0 && <>, {plural(small.length, "note")}</>}</> : <><span className="mono">{highlights.length}</span> {highlights.length === 1 ? "card" : "cards"} in <span className="mono">{named}</span> {named === 1 ? "theme" : "themes"}</>}>
+        detail={theme ? <>{plural(cards.length, "card")}{small.length > 0 && <>, {plural(small.length, "note")}</>}</> : <><span>{highlights.length}</span> {highlights.length === 1 ? "card" : "cards"} in <span>{named}</span> {named === 1 ? "theme" : "themes"}</>}>
         {!theme && highlights.length > 0 && <><IconButton name={query == null ? "search" : "close"} label={query == null ? "Search cards" : "Close search"} onClick={() => setQuery(s => (s == null ? "" : null))} />
           <IconButton name="export" label="Export cards as a file" onClick={() => downloadFile(allHighlightsToMarkdown(highlights), "cards.md", "text/markdown")} /></>}
       </Head>
       {!theme && query != null && <input className="search" type="search" autoFocus aria-label="Search cards and notes" placeholder="Search cards and notes" value={query} onChange={e => setQuery(e.target.value)} />}
       {cards ? <>
         {cards.length > 0 && <ul className="card-list">{cards.map(c => <CardItem key={c.id} card={c} onEdit={setCard} />)}</ul>}
-        {small.length > 0 && <section><h2>Notes</h2><ul className="card-list">{small.map(n => <li key={n.id} className="card-item"><button type="button" onClick={() => setNote(n)}><span className="quote">{n.body}</span></button></li>)}</ul></section>}
+        {small.length > 0 && <section><h2>Notes</h2><NoteGrid notes={small} onOpen={setNote} /></section>}
         {cards.length + small.length === 0 && <Empty title={q ? "Nothing matches" : "No cards here"}>{q ? "Try a shorter word." : "Cards you file under this theme will show up here."}</Empty>}
       </> : themes.length === 0 ? <Empty title="No cards yet">Open an article, tap a sentence, and choose Highlight. It becomes a card.</Empty> : (
         <ul className="theme-list">{themes.map(t => (
           <li key={t.tag}><button type="button" onClick={() => go("cards", t.tag)}>
-            <span className="theme-line"><Dot color={mainColor(t.cards)} /><b>{t.tag === NONE ? "No theme yet" : themeName(t.tag)}</b>{t.due > 0 && <span className="due">{t.due} due</span>}<span className="mono">{t.cards.length || plural(t.notes.length, "note")}</span></span>
+            <span className="theme-line"><Dot color={mainColor(t.cards)} /><b>{t.tag === NONE ? "No theme yet" : themeName(t.tag)}</b>{t.due > 0 && <span className="due">{t.due} due</span>}<span>{t.cards.length || plural(t.notes.length, "note")}</span></span>
             <span className="quote clamp">{t.cards[0]?.passage || t.notes[0]?.body}</span></button></li>))}</ul>
       )}
       {card && <CardSheet card={card} onClose={() => setCard(null)} />}

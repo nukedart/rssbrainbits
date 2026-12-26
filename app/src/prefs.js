@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-const KEY = "margin-prefs";
-const DEFAULTS = { appearance: "system", theme: "dark", font: "literata", size: 21, spacing: "normal" };
+const KEY = "feedbox-new-prefs";
+const DEFAULTS = { appearance: "system", theme: "auto", font: "literata", size: 20, spacing: "normal" };
 let prefs = DEFAULTS;
 try { prefs = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* first visit */ }
 const subs = new Set();

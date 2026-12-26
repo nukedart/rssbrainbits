@@ -45,7 +45,7 @@ export default function Review() {
   const tag = card.tags?.[0];
   return (
     <div className="review">
-      <Head title="Review" detail={<><span className="mono">{at + 1}</span> of <span className="mono">{cards.length}</span> cards today</>}><IconButton name="pen" label="Edit this card" onClick={() => setEditing(true)} /></Head>
+      <Head title="Review" detail={<><span>{at + 1}</span> of <span>{cards.length}</span> cards today</>}><IconButton name="pen" label="Edit this card" onClick={() => setEditing(true)} /></Head>
       <div className="track" role="progressbar" aria-label="Cards reviewed" aria-valuemin={0} aria-valuemax={cards.length} aria-valuenow={at}><span style={{ width: `${(at / cards.length) * 100}%` }} /></div>
       <section className="review-card" key={card.id} aria-live="polite">
         <p className="review-quote">{card.passage}</p>

@@ -4,12 +4,12 @@ import { useStore } from "../store.jsx";
 import { usePlayer } from "../player.jsx";
 import { usePrefs, setPref, FONTS, SPACING } from "../prefs.js";
 import { articleBlocks, blocksFromText, countMinutes, highlightRanges, indexSentences, segmentBlock } from "../lib/text.js";
-import { hostOf, isHttp } from "../lib/format.js";
-import { Choice, Icon, IconButton, Sheet } from "../ui.jsx";
+import { ago, hostOf, isHttp } from "../lib/format.js";
+import { Choice, Dot, Icon, IconButton, Sheet } from "../ui.jsx";
 import { CardSheet } from "../sheets.jsx";
 
 const TAGS = { head: "h2", quote: "blockquote", item: "li", p: "p" };
-const THEMES = [["paper", "Paper"], ["white", "White"], ["sepia", "Sepia"], ["dark", "Dark"]];
+const THEMES = [["auto", "Auto"], ["white", "White"], ["sepia", "Sepia"], ["dark", "Dark"]];
 
 const Block = memo(function Block({ block, sentences, marks, word, active, picked }) {
   if (block.type === "img") return <img src={block.src} alt={block.alt} loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true; }} />;
@@ -28,7 +28,7 @@ function ReadingOptions({ onClose }) {
         <button key={id} type="button" role="radio" aria-checked={p.theme === id} className="theme-opt" onClick={() => setPref({ theme: id })}><span className={`theme-swatch r-${id}`}>Aa</span>{name}</button>))}</div>
       <h3>Font</h3>
       <Choice label="Font" value={p.font} onChange={font => setPref({ font })} options={Object.entries(FONTS).map(([id, [name]]) => [id, name])} />
-      <label className="slider"><span>Text size</span><input type="range" min="16" max="30" value={p.size} onChange={e => setPref({ size: Number(e.target.value) })} /><span className="mono">{p.size}</span></label>
+      <label className="slider"><span>Text size</span><input type="range" min="16" max="30" value={p.size} onChange={e => setPref({ size: Number(e.target.value) })} /><span>{p.size}</span></label>
       <h3>Line spacing</h3>
       <Choice label="Line spacing" value={p.spacing} onChange={spacing => setPref({ spacing })} options={Object.entries(SPACING).map(([id, [name]]) => [id, name])} />
     </Sheet>
@@ -146,7 +146,7 @@ export default function Reader({ url, onClose }) {
 
   const article = { url, title: doc.title, source: item.source || hostOf(url) };
   async function highlight(passage) {
-    try { await saveCard({ passage, note: "", tags: [], color: "blue", article }); clearPick(); }
+    try { await saveCard({ passage, note: "", tags: [], color: "yellow", article }); clearPick(); }
     catch { say("That didn't save. Check your connection and try again."); }
   }
   function listen(from) {
@@ -162,50 +162,60 @@ export default function Reader({ url, onClose }) {
     return Math.max(0, i);
   }
 
-  const isSaved = saved.some(s => s.url === url);
-  const listenPct = listening && player.count ? Math.round((player.index / player.count) * 100) : pct;
+  const isSaved = saved.some(s => s.url === url), isRead = read.has(url);
+  const shownPct = listening && player.count ? Math.round((player.index / player.count) * 100) : pct;
+  const left = doc.minutes ? Math.ceil(doc.minutes * (1 - shownPct / 100)) : 0;
   const spoken = listening && player.word && sentences[player.index];
+  const [bg, fg] = store.colorOfFeed(article.source);
   return (
-    <article className={`reader r-${prefs.theme}${listening && player.playing ? " speaking" : ""}`} aria-label={doc.title} style={{ "--read-font": FONTS[prefs.font][1], "--read-size": `${prefs.size}px`, "--read-line": SPACING[prefs.spacing][1], "--read-box": FONTS[prefs.font][2] }}>
+    <article className={`reader r-${prefs.theme}`} aria-label={doc.title} style={{ "--feed": bg, "--on-feed": fg, "--read-font": FONTS[prefs.font][1], "--read-size": `${prefs.size}px`, "--read-line": SPACING[prefs.spacing][1], "--read-box": FONTS[prefs.font][2] }}>
       <div className="reader-top">
-        <IconButton name="down" label="Close article" onClick={onClose} />
+        <IconButton name="left" label="Close article" onClick={onClose} />
         <span className="reader-source">{article.source}</span>
-        <button type="button" className="icon-btn aa" aria-label="Reading options" onClick={() => setOptions(true)}>Aa</button>
-        <IconButton name="bookmark" fill={isSaved} label={isSaved ? "Remove from Someday" : "Save to Someday"} aria-pressed={isSaved} onClick={() => toggleSaved({ url, title: doc.title, source: article.source })} />
+        {isHttp(url) && <a className="icon-btn" href={url} target="_blank" rel="noopener noreferrer" aria-label="Open the original" title="Open the original"><Icon name="out" size={22} /></a>}
       </div>
       <div className="reader-scroll" ref={scroller} onScroll={onScroll} onWheel={() => { follow.current = false; }} onTouchMove={() => { follow.current = false; }} tabIndex={0} aria-label="Article text">
+        <header className="reader-title"><div><h1>{doc.title}</h1><p>{[item.author, item.date && ago(item.date), doc.minutes && `${doc.minutes} min read`].filter(Boolean).join(", ")}</p></div></header>
         <div className="reader-page">
-          <h1>{doc.title}</h1>
           {doc.status === "loading" && <p className="reader-note" role="status">Getting the article</p>}
           {doc.status === "error" && <div className="reader-note"><p>This page couldn't be opened here. The site may block readers.</p>
-            <div className="btn-row"><button type="button" className="secondary" onClick={() => setAttempt(a => a + 1)}>Try again</button>{isHttp(url) && <a className="secondary" href={url} target="_blank" rel="noopener noreferrer">Open the original</a>}</div></div>}
+            <div className="btn-row"><button type="button" className="secondary" onClick={() => setAttempt(a => a + 1)}>Try again</button></div></div>}
           {doc.status === "ready" && <>
             <div ref={body} className="reader-body" onClick={onTap}>
               {doc.blocks.map((b, i) => <Block key={i} block={b} sentences={byBlock[i]} marks={marks[i]} active={sentences[active]?.block === i ? active : -2}
                 picked={pick && !pick.selection && sentences[pick.index]?.block === i ? pick.index : -2} word={spoken && spoken.block === i ? player.word : null} />)}
             </div>
             {doc.partial && <p className="reader-note">Only the feed's own text is available. The site didn't share the full page.</p>}
-            <div className="btn-row reader-end"><a className="secondary" href={url} target="_blank" rel="noopener noreferrer">Open the original</a>
-              <button type="button" className="secondary" onClick={() => { if (!read.has(url)) setArticleRead(item, true); onClose(); }}>{read.has(url) ? "Back to Inbox" : "Mark as read"}</button></div>
+            {mine.length > 0 && <section className="kept-here"><h2>What you kept</h2><ul>{[...mine].reverse().map(h => (
+              <li key={h.id}><button type="button" onClick={() => setCard(h)}><Dot color={h.color} /><span><span className="kept-line">{h.passage}</span><small>{h.note || "Add a note in your own words"}</small></span></button></li>))}</ul></section>}
+            <button type="button" className="secondary wide" onClick={() => { if (!isRead) setArticleRead(item, true); onClose(); }}>{isRead ? "Back to the list" : "Mark as read"}</button>
           </>}
         </div>
       </div>
       {doc.status === "ready" && <div className="reader-foot">
-        <div className="reader-progress"><div className="track"><span style={{ width: `${listenPct}%` }} /></div>
-          <div className="track-labels mono"><span>{listenPct}%</span>{player.supported && <button type="button" className="speed" aria-label={`Speed ${player.speed}, change`} onClick={player.cycleSpeed}>{player.speed.toFixed(1)}×</button>}<span>{Math.ceil(doc.minutes * (1 - listenPct / 100))}m left</span></div></div>
-        {pick ? <div className="pick-bar" role="toolbar" aria-label="Selected passage">
-            <button type="button" className="pick-main" onClick={() => highlight(pick.passage)}><span className="dot" style={{ background: "var(--hl-vermilion)" }} />Highlight</button>
-            <button type="button" onClick={() => setCard({ passage: pick.passage, article })}><Icon name="pen" size={20} />Add note</button>
-            {player.supported && <button type="button" onClick={() => listen(pick.index)}><Icon name="play" size={20} />Listen</button>}
+        <div className="track" role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={shownPct}><span style={{ width: `${shownPct}%` }} /></div>
+        {pick ? <div className="tools pick" role="toolbar" aria-label="Selected passage">
+            <button type="button" className="primary" onClick={() => highlight(pick.passage)}>Highlight</button>
+            <button type="button" className="tool" onClick={() => setCard({ passage: pick.passage, article })}>Add note</button>
+            {player.supported && <button type="button" className="tool" onClick={() => listen(pick.index)}>Listen</button>}
             <IconButton name="close" label="Clear selection" size={20} onClick={clearPick} />
           </div>
-        : player.supported ? <div className="transport">
-            <span className="transport-side" />
-            <IconButton name="back" label="Back one sentence" disabled={!listening} onClick={() => player.jump(player.index - 1)} />
-            <button type="button" className="play" aria-label={listening && player.playing ? "Pause" : "Listen"} onClick={() => listen()}><Icon name={listening && player.playing ? "pause" : "play"} size={32} /></button>
-            <IconButton name="forward" label="Forward one sentence" disabled={!listening} onClick={() => player.jump(player.index + 1)} />
-            <IconButton className="transport-side" name="pen" label="Make a card from this sentence" disabled={!listening} onClick={() => { player.pause(); setCard({ passage: sentences[player.index].text, article }); }} />
-          </div> : <p className="detail">Tap a sentence to highlight it.</p>}
+        : listening ? <div className="tools" role="toolbar" aria-label="Listening">
+            <IconButton name="back" label="Back one sentence" onClick={() => player.jump(player.index - 1)} />
+            <button type="button" className="play" aria-label={player.playing ? "Pause" : "Listen"} onClick={() => listen()}><Icon name={player.playing ? "pause" : "play"} /></button>
+            <IconButton name="forward" label="Forward one sentence" onClick={() => player.jump(player.index + 1)} />
+            <button type="button" className="tool" aria-label={`Speed ${player.speed}, change`} onClick={player.cycleSpeed}>{player.speed.toFixed(1)}×</button>
+            <span className="grow" />
+            <IconButton name="pen" label="Make a card from this sentence" onClick={() => { player.pause(); setCard({ passage: sentences[player.index].text, article }); }} />
+            <IconButton name="close" label="Stop listening" size={20} onClick={player.close} />
+          </div>
+        : <div className="tools" role="toolbar" aria-label="Article">
+            {player.supported && <button type="button" className="listen" onClick={() => listen()}><Icon name="play" size={20} />Listen{left > 0 && <small>{left} min</small>}</button>}
+            <span className="grow" />
+            <button type="button" className="icon-btn aa" aria-label="Reading options" onClick={() => setOptions(true)}>Aa</button>
+            <IconButton name="bookmark" fill={isSaved} label={isSaved ? "Remove from Saved" : "Save for later"} aria-pressed={isSaved} onClick={() => toggleSaved({ url, title: doc.title, source: article.source })} />
+            <IconButton name="check" className={isRead ? "on" : ""} label={isRead ? "Mark as unread" : "Mark as read"} aria-pressed={isRead} onClick={() => { finished.current = true; setArticleRead(item, !isRead); }} />
+          </div>}
       </div>}
       {card && <CardSheet card={card} onClose={savedIt => { setCard(null); if (savedIt) clearPick(); }} />}
       {options && <ReadingOptions onClose={() => setOptions(false)} />}

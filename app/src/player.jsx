@@ -6,7 +6,7 @@ export const usePlayer = () => useContext(Ctx);
 const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
 const supported = !!synth && typeof window.SpeechSynthesisUtterance === "function";
 export const SPEEDS = [1, 1.2, 1.5, 1.8, 0.8];
-const savedSpeed = () => { try { return Number(localStorage.getItem("margin-speed")) || 1; } catch { return 1; } };
+const savedSpeed = () => { try { return Number(localStorage.getItem("feedbox-new-speed")) || 1; } catch { return 1; } };
 const EMPTY = { article: null, index: 0, playing: false, word: null };
 
 export function PlayerProvider({ children }) {
@@ -57,7 +57,7 @@ export function PlayerProvider({ children }) {
     cycleSpeed() {
       const next = SPEEDS[(SPEEDS.indexOf(speedRef.current) + 1) % SPEEDS.length];
       speedRef.current = next; setSpeedState(next);
-      try { localStorage.setItem("margin-speed", next); } catch { /* not kept */ }
+      try { localStorage.setItem("feedbox-new-speed", next); } catch { /* not kept */ }
       if (live.current.playing) speak(live.current.index);
     },
   }), [state, speed, speak, halt]);

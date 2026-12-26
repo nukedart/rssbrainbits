@@ -3,7 +3,7 @@ import { signOut, isDemo } from "@api";
 import { useStore } from "./store.jsx";
 import { cleanUrl } from "./lib/format.js";
 import { setPref, usePrefs } from "./prefs.js";
-import { Choice, ColorPicker, DeleteButton, Sheet, ThemePicker, Tile } from "./ui.jsx";
+import { Choice, ColorPicker, DeleteButton, FeedDot, Sheet, ThemePicker } from "./ui.jsx";
 
 export function useThemes() {
   const { highlights, notes } = useStore();
@@ -21,7 +21,7 @@ export function CardSheet({ card, onClose }) {
   const known = useThemes();
   const [note, setNote] = useState(card.note || "");
   const [tags, setTags] = useState(card.tags || []);
-  const [color, setColor] = useState(card.color || "blue");
+  const [color, setColor] = useState(card.color || "yellow");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const run = async fn => { setBusy(true); setError(""); try { await fn(); onClose(true); } catch { setError(FAILED); setBusy(false); } };
@@ -95,27 +95,24 @@ export function AddSheet({ start = "feed", onClose }) {
   );
 }
 
-export function FeedsSheet({ filter, onFilter, onClose }) {
-  const { user, feeds, articles, read, feedErrors, removeFeed, isReadable } = useStore();
+export function useUnread() {
+  const { articles, read } = useStore();
+  return useMemo(() => { const m = {}; articles.forEach(a => { if (!read.has(a.url)) m[a.feedId] = (m[a.feedId] || 0) + 1; }); return m; }, [articles, read]);
+}
+
+export function SettingsSheet({ onAdd, onClose }) {
+  const { user, feeds, feedErrors, removeFeed, isReadable } = useStore();
   const { appearance } = usePrefs();
-  const [editing, setEditing] = useState(false);
-  const unread = useMemo(() => { const m = {}; articles.forEach(a => { if (!read.has(a.url)) m[a.feedId] = (m[a.feedId] || 0) + 1; }); return m; }, [articles, read]);
-  const pick = id => { onFilter(id); onClose(); };
   const shown = feeds.filter(isReadable), other = feeds.length - shown.length;
   return (
-    <Sheet title="Feeds" onClose={onClose} action={shown.length > 0 && <button type="button" className="text-btn" onClick={() => setEditing(e => !e)}>{editing ? "Done" : "Edit"}</button>}>
-      <ul className="feed-list">
-        {!editing && <li><button type="button" className="feed-row" aria-pressed={!filter} onClick={() => pick(null)}><span className="feed-name">All feeds</span></button></li>}
-        {shown.map(f => (
-          <li key={f.id}>{editing
-            ? <div className="feed-row"><Tile small name={f.name || f.url} /><span className="feed-name">{f.name || f.url}</span><RemoveFeed onConfirm={() => removeFeed(f)} /></div>
-            : <button type="button" className="feed-row" aria-pressed={filter === f.id} onClick={() => pick(f.id)}><Tile small name={f.name || f.url} />
-              <span className="feed-name">{f.name || f.url}{feedErrors[f.id] && <small>Couldn't refresh</small>}</span><span className="mono">{unread[f.id] || ""}</span></button>}</li>
-        ))}
-      </ul>
-      {other > 0 && <p className="detail">{other} podcast or video {other === 1 ? "feed stays" : "feeds stay"} in Feedbox for now.</p>}
+    <Sheet title="Settings" onClose={onClose}>
       <h3>Appearance</h3>
       <Choice label="Appearance" value={appearance} onChange={v => setPref({ appearance: v })} options={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} />
+      <h3>Feeds</h3>
+      <ul className="feed-list">{shown.map(f => (
+        <li key={f.id} className="feed-row"><FeedDot name={f.name || f.url} /><span className="feed-name">{f.name || f.url}{feedErrors[f.id] && <small>Couldn't refresh</small>}</span><RemoveFeed onConfirm={() => removeFeed(f)} /></li>))}</ul>
+      <button type="button" className="secondary wide" onClick={onAdd}>Add a feed</button>
+      {other > 0 && <p className="detail gap">{other} podcast or video {other === 1 ? "feed isn't" : "feeds aren't"} shown here yet. You still have {other === 1 ? "it" : "them"} in the current Feedbox.</p>}
       <div className="sheet-foot account"><span className="detail">{isDemo ? "Sample data" : user.email}</span>{!isDemo && <button type="button" className="quiet" onClick={() => signOut().catch(() => {})}>Sign out</button>}</div>
     </Sheet>
   );

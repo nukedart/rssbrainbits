@@ -4,23 +4,25 @@ import { normalizeTag } from "../../../src/lib/tags.js";
 export const toTag = name => normalizeTag(String(name).trim().replace(/\s+/g, "-"));
 export const themeName = tag => tag.split("/").map(p => { const s = p.replace(/-/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); }).join(" / ");
 
-// Ids are the ones Feedbox already stores; "blue" is the red-toned color there too.
+// Same ids and names Feedbox already stores.
 export const COLORS = [
-  { id: "blue", name: "Vermilion", css: "var(--hl-vermilion)" },
-  { id: "yellow", name: "Amber", css: "#F5B841" },
-  { id: "green", name: "Green", css: "#8FD0A5" },
-  { id: "purple", name: "Lilac", css: "#CDB7F6" },
+  { id: "yellow", name: "Amber", css: "var(--hl-yellow)" },
+  { id: "green", name: "Teal", css: "var(--hl-green)" },
+  { id: "blue", name: "Rose", css: "var(--hl-blue)" },
+  { id: "purple", name: "Violet", css: "var(--hl-purple)" },
 ];
-export const colorOf = id => COLORS.find(c => c.id === id) || COLORS[1];
+export const colorOf = id => COLORS.find(c => c.id === id) || COLORS[0];
 
-const TILES = [["#BFD9C4", "#24523F"], ["#2F4B7C", "#F7DE9A"], ["#7A2E2E", "#F7DE9A"], ["#E3D3E8", "#5B3A6E"],
-  ["#BFE0EE", "#2F4B7C"], ["#2F6B57", "#F3EBCB"], ["#F2B544", "#1C1917"], ["#5B3A6E", "#E3D3E8"]];
-export function tileFor(name) {
+// Feeds and themes take colors in the order they were added, so neighbors differ: [background, text on it].
+const FEED_COLORS = [["#F2C462", "#2A2206"], ["#1D4A44", "#DDF6F1"], ["#F0A08F", "#3A130C"], ["#2B4B7E", "#E3EDFB"],
+  ["#A99BE0", "#1F1740"], ["#C94F33", "#FFFFFF"], ["#65D5C4", "#0C2824"], ["#7A3048", "#FBE4EA"]];
+export function feedColor(name, order = []) {
+  const at = order.indexOf(name);
+  if (at !== -1) return FEED_COLORS[at % FEED_COLORS.length];
   let h = 0;
-  for (const c of String(name)) h = (h * 31 + c.codePointAt(0)) >>> 0;
-  return TILES[h % TILES.length];
+  for (const c of String(name)) h = (h * 33 + c.codePointAt(0)) >>> 0;
+  return FEED_COLORS[((h ^ (h >>> 7)) >>> 0) % FEED_COLORS.length];
 }
-export const initial = name => (String(name).replace(/^the\s+/i, "").match(/[\p{L}\p{N}]/u)?.[0] || "?").toUpperCase();
 
 const dayStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 export function daySection(iso, now = new Date()) {
@@ -30,11 +32,14 @@ export function daySection(iso, now = new Date()) {
   return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? "This week" : "Earlier";
 }
 export const shortDate = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { month: "short", day: "numeric" }); };
-// Clock time for the last two days, a date before that.
-export const when = iso => {
-  const d = new Date(iso);
-  return ["Today", "Yesterday"].includes(daySection(iso)) ? d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : shortDate(iso);
-};
+// "4m", "3h", "2d", then a date.
+export function ago(iso, now = Date.now()) {
+  const mins = Math.round((now - Date.parse(iso)) / 60000);
+  if (Number.isNaN(mins)) return "";
+  if (mins < 60) return `${Math.max(1, mins)}m`;
+  if (mins < 1440) return `${Math.floor(mins / 60)}h`;
+  return mins < 10080 ? `${Math.floor(mins / 1440)}d` : shortDate(iso);
+}
 export const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
 export const isHttp = url => /^https?:\/\//i.test(url || "");
 export const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;

@@ -5,7 +5,7 @@ Format: `## [Unreleased]
 
 ## [Unreleased]
 
-- [Feature] New separate web app in `margin/` with Murmur's look: inbox, reader with highlights and listening, cards by theme, review, and quick notes, all on the existing Feedbox account. Not part of the Feedbox build or deploy.
+- [Feature] New Feedbox app in `app/`, with a fresh design: a lead story and feed colors in the inbox, a full reader with highlights and listening, cards by theme, review, and quick notes, all on the existing account. Not part of the current build or deploy.
 
 ## [2.1.10] — 2026-12-19 00:42
 

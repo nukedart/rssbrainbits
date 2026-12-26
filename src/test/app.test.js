@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { articleBlocks, blocksFromHtml, highlightRanges, indexSentences, segmentBlock, splitSentences } from "../../margin/src/lib/text.js";
-import { addDays, isDue, rate } from "../../margin/src/lib/srs.js";
-import { cleanUrl, daySection, themeName, toTag } from "../../margin/src/lib/format.js";
-import { href, parseRoute } from "../../margin/src/router.js";
+import { articleBlocks, blocksFromHtml, highlightRanges, indexSentences, segmentBlock, splitSentences } from "../../app/src/lib/text.js";
+import { addDays, isDue, rate } from "../../app/src/lib/srs.js";
+import { ago, cleanUrl, daySection, feedColor, themeName, toTag } from "../../app/src/lib/format.js";
+import { href, parseRoute } from "../../app/src/router.js";
 
 describe("article text", () => {
   it("keeps text only, drops the repeated title and unsafe images", () => {
@@ -54,6 +54,14 @@ describe("names, addresses and routes", () => {
   it("stores themes the way Feedbox does", () => {
     expect(toTag("Deep Work")).toBe("deep-work");
     expect(themeName("craft/deep-work")).toBe("Craft / Deep work");
+  });
+  it("gives every feed name a color, the same one each time", () => {
+    for (let i = 0; i < 500; i++) expect(feedColor(`Feed ${i}`)).toHaveLength(2);
+    expect(feedColor("The Slow Desk")).toBe(feedColor("The Slow Desk"));
+  });
+  it("shortens ages", () => {
+    const now = Date.parse("2026-01-10T12:00:00Z");
+    expect(["2026-01-10T11:59:50Z", "2026-01-10T09:30:00Z", "2026-01-08T09:00:00Z", "bad"].map(d => ago(d, now))).toEqual(["1m", "2h", "2d", ""]);
   });
   it("groups by day", () => {
     const now = new Date(2026, 0, 10, 9);

@@ -2,7 +2,7 @@
 import { supabase } from "../../src/lib/supabase.js";
 
 export { signInWithGitHub, signInWithGoogle, signInWithMagicLink, signOut, onAuthChange,
-  getFeeds, addFeed, deleteFeed, getReadUrls, markRead, markUnread, getReadLater, addReadLater, removeReadLater,
+  getFeeds, addFeed, deleteFeed, getReadUrls, markRead, markAllRead, markUnread, getReadLater, addReadLater, removeReadLater,
   addToHistory, getAllHighlights, addHighlight, deleteHighlight, getHighlightReviews, upsertHighlightReview,
   setReadingProgress } from "../../src/lib/supabase.js";
 export { fetchRSSFeed, fetchArticleContent, discoverFeed } from "../../src/lib/fetchers.js";

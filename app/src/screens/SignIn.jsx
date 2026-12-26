@@ -1,4 +1,5 @@
 import { useState } from "react";
+import logo from "../../../public/favicon.svg";
 import { signInWithGitHub, signInWithGoogle, signInWithMagicLink } from "@api";
 
 export default function SignIn() {
@@ -11,8 +12,9 @@ export default function SignIn() {
   };
   return (
     <main className="signin">
-      <h1>Margin</h1>
-      <p className="lede">Read your feeds, keep the good lines, and write small notes beside them.</p>
+      <img src={logo} alt="" width="56" height="56" />
+      <h1>Feedbox</h1>
+      <p className="lede">Read your feeds. Keep the lines worth remembering.</p>
       {state === "sent" ? <p role="status">Check {email} for a sign-in link.</p> : <>
         <button type="button" className="secondary" disabled={state === "busy"} onClick={() => run(signInWithGoogle, "busy")}>Continue with Google</button>
         <button type="button" className="secondary" disabled={state === "busy"} onClick={() => run(signInWithGitHub, "busy")}>Continue with GitHub</button>
@@ -22,7 +24,7 @@ export default function SignIn() {
         </form>
       </>}
       {error && <p className="error" role="alert">{error}</p>}
-      <p className="detail">Use the account you have in Feedbox. Your feeds and cards will be here.</p>
+      <p className="detail">Sign in the way you always have. Your feeds and cards are here.</p>
     </main>
   );
 }

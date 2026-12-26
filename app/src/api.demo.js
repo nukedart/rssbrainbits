@@ -1,4 +1,4 @@
-// Sample data for `npm run margin:demo`. Same functions as api.js, kept in memory only.
+// Sample data for `npm run app:demo`. Same functions as api.js, kept in memory only.
 const ago = h => new Date(Date.now() - h * 3600000).toISOString();
 const later = v => new Promise(r => setTimeout(() => r(structuredClone(v)), 60));
 let nextId = 100;
@@ -14,8 +14,15 @@ const A = {
   walk: ["The walk that finishes the paragraph", "Leave the desk with one sentence unfinished. Somewhere around the second corner the ending turns up.", "It helps to carry nothing. If the thought is still there when you get home, it was worth writing down."],
 };
 const url = k => `https://example.com/${k}`;
+// Simple drawn pictures, standing in for the photos real feeds carry.
+const pic = (bg, shapes) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="${bg}"/>${shapes}</svg>`)}`;
+const PICS = {
+  less: pic("#C6BDEB", '<rect x="96" y="104" width="128" height="22" rx="4" fill="#1D4A44"/><rect x="108" y="80" width="112" height="22" rx="4" fill="#FCFBF7"/><rect x="92" y="56" width="120" height="22" rx="4" fill="#C9553A"/><rect y="126" width="320" height="54" fill="#A99BE0"/>'),
+  book: pic("#BFD8E8", '<path d="M160 58c-26-16-58-16-84-8v82c26-8 58-8 84 8 26-16 58-16 84-8V50c-26-8-58-8-84 8z" fill="#FCFBF7"/><path d="M160 58v82" stroke="#2B4B7E" stroke-width="4"/><path d="M96 74h44M96 92h44M96 110h30M180 74h44M180 92h36" stroke="#2B4B7E" stroke-width="5" stroke-linecap="round"/>'),
+  walk: pic("#A8D5BA", '<circle cx="236" cy="52" r="24" fill="#F2C462"/><path d="M0 130c60-50 110-40 160-10s110 20 160-20v80H0z" fill="#1D4A44"/><path d="M120 180c20-30 60-30 50-60" stroke="#FCFBF7" stroke-width="10" fill="none" stroke-linecap="round"/>'),
+};
 const html = k => A[k].slice(1).map(p => p.startsWith("## ") ? `<h2>${p.slice(3)}</h2>` : `<p>${p}</p>`).join("");
-const item = (k, h) => ({ title: A[k][0], url: url(k), description: A[k][1], fullText: A[k].slice(1).join("\n\n"), date: ago(h), author: "" });
+const item = (k, h) => ({ title: A[k][0], url: url(k), description: A[k][1], fullText: A[k].slice(1).join("\n\n"), date: ago(h), author: "", image: PICS[k] || null });
 const FEEDS = {
   "https://example.com/slow-desk.xml": { title: "The Slow Desk", items: [item("notecard", 1), item("walk", 200)] },
   "https://example.com/margin-notes.xml": { title: "Margin Notes", items: [item("less", 2), item("margin", 27)] },
@@ -51,6 +58,7 @@ export const deleteFeed = none;
 export const getReadUrls = async () => new Set(readSet);
 export const markRead = async (_, u) => { readSet.add(u); };
 export const markUnread = async (_, u) => { readSet.delete(u); };
+export const markAllRead = async (_, urls) => { urls.forEach(u => readSet.add(u)); };
 export const getReadLater = () => later(saved);
 export const addReadLater = none;
 export const removeReadLater = none;
