@@ -17,7 +17,8 @@ npm run app:build   # writes app/dist
 1. Add its address to Supabase, Authentication, URL Configuration, Redirect URLs. Sign-in returns there.
 2. Make sure the `notes` table exists (`supabase/migrations/20260324000001_notes_table.sql`).
    Without it, notes are kept on the device and the app says so.
-3. Host `app/dist`. It isn't deployed anywhere yet.
+3. Vercel project `feedbox-app` (feedbox-app.vercel.app) builds it with the root `vercel.json`. Its settings need the three
+   `VITE_` values and this branch as the production branch. Redeploy `cloudflare-worker/` so feeds load through our own proxy there.
 
 ## Layout
 

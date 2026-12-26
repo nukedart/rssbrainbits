@@ -27,6 +27,7 @@
 import { isPrivateHost, authenticate } from "./security.js";
 
 const ALLOWED_ORIGIN = "https://rss.brainbits.us"; // your app domain
+const NEW_APP_ORIGIN = "https://feedbox-app.vercel.app"; // the new app in app/, running beside it
 
 // Content types we'll actually proxy (RSS, XML, HTML for discovery)
 const ALLOWED_CONTENT = ["xml", "rss", "atom", "html", "text", "json"];
@@ -342,7 +343,7 @@ async function handleProxy(request, env, origin, url) {
 
 // ── CORS headers ──────────────────────────────────────────────
 function corsHeaders(origin) {
-  const allowed = [ALLOWED_ORIGIN, "http://localhost:5173", "http://localhost:4173"];
+  const allowed = [ALLOWED_ORIGIN, NEW_APP_ORIGIN, "http://localhost:5173", "http://localhost:4173"];
   const allowOrigin = allowed.includes(origin) ? origin : ALLOWED_ORIGIN;
   return {
     "Access-Control-Allow-Origin": allowOrigin,

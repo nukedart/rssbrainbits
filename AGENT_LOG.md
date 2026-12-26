@@ -73,3 +73,4 @@ Each row is one `/iterate` run. Token costs are for the full Claude Code session
 | 2026-12-18 | v2.1.9 | Polish | Removed outer capsule around Unread/Saved/All tabs | `SegmentedTabs.jsx:22` | — |
 | 2026-12-18 | v[next] | Feature | Nested slash tags; unit tests for supabase.js and fetchers.js | `tags.js`, `CardsPage.jsx`, `supabase.js:157` | — |
 | 2026-12-26 | v[next] | Feature | New Feedbox app in `app/`, own design on existing data; not deployed | `app/`, `src/test/app.test.js` | — |
+| 2026-12-26 | v[next] | Feature | Vercel build settings for the new app; feed proxy accepts its address | `vercel.json`, `cloudflare-worker/worker.js:30` | — |
