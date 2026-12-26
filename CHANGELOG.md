@@ -3,6 +3,10 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+## [Unreleased]
+
+- [Feature] New separate web app in `margin/` with Murmur's look: inbox, reader with highlights and listening, cards by theme, review, and quick notes, all on the existing Feedbox account. Not part of the Feedbox build or deploy.
+
 ## [2.1.10] — 2026-12-19 00:42
 
 - [Feature] Nested tags: name a tag like `philosophy/stoicism` to group it under a parent; opening, renaming or deleting the parent includes its sub-tags

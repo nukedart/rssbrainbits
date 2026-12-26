@@ -72,3 +72,4 @@ Each row is one `/iterate` run. Token costs are for the full Claude Code session
 | 2026-12-18 | v2.1.8 | Polish | Sliding bottom-bar highlight; compact Feeds header; tab order matches Inbox | `BottomNav.jsx`, `MobileFeedDrawer.jsx` | — |
 | 2026-12-18 | v2.1.9 | Polish | Removed outer capsule around Unread/Saved/All tabs | `SegmentedTabs.jsx:22` | — |
 | 2026-12-18 | v[next] | Feature | Nested slash tags; unit tests for supabase.js and fetchers.js | `tags.js`, `CardsPage.jsx`, `supabase.js:157` | — |
+| 2026-12-26 | v[next] | Feature | New web app `margin/` in Murmur's style on Feedbox data; not deployed | `margin/`, `src/test/margin.test.js` | — |
