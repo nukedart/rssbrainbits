@@ -147,6 +147,26 @@ export default function ContentViewer({ item, onClose, onNext, onPrev, inline = 
     } catch { setSummary(null); }
   }, [item?.url]);
 
+  // ── Manual "Load full article" ─────────────────────────────
+  const [fullFetch, setFullFetch] = useState({ url: null, status: null }); // status: "loading" | "failed"
+  const fullStatus = fullFetch.url === item?.url ? fullFetch.status : null;
+  const currentUrlRef = useRef(item?.url);
+  currentUrlRef.current = item?.url;
+
+  async function loadFullArticle() {
+    const url = item.url;
+    setFullFetch({ url, status: "loading" });
+    try {
+      const result = await fetchArticleContent(url, { force: true });
+      if ((result.bodyText?.length || 0) <= Math.max(200, content?.bodyText?.length || 0)) throw new Error("no-more-text");
+      if (currentUrlRef.current !== url) return;
+      setContent(result);
+      setFullFetch({ url, status: null });
+    } catch {
+      setFullFetch({ url, status: "failed" });
+    }
+  }
+
   // ── Fetch article ──────────────────────────────────────────
   useEffect(() => {
     if (!item || yt.isYouTube) return;
@@ -161,6 +181,7 @@ export default function ContentViewer({ item, onClose, onNext, onPrev, inline = 
         bodyText: item.fullText,
         image: item.image || null,
         url: item.url,
+        _feedText: true,
       });
       setLoading(false);
       return;
@@ -900,12 +921,14 @@ export default function ContentViewer({ item, onClose, onNext, onPrev, inline = 
               {/* AI Summarize */}
               <SummaryBlock summary={summary} summarizing={summarizing} onSummarize={handleSummarize} summaryStyle={summaryStyle} onStyleChange={setSummaryStyle} T={T} bodyText={content?.bodyText} articleTitle={content?.title || item?.title} />
 
-              {/* RSS-fallback notice — shown when article couldn't be fetched */}
-              {content._fromRSS && (
-                <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 0 20px", padding: 0, fontSize: 13, color: T.textTertiary }}>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg>
-                  <span>Showing RSS feed preview — </span>
-                  <a href={item?.url} target="_blank" rel="noopener noreferrer" style={{ color: T.accent, textDecoration: "none", fontWeight: 600 }}>read full article ↗</a>
+              {/* Feed-text notice — offer to pull the full article from the site */}
+              {(content._fromRSS || content._feedText) && item?.url && (
+                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, margin: "0 0 20px", fontSize: 13, color: T.textTertiary }}>
+                  <Button variant="secondary" onClick={loadFullArticle} disabled={fullStatus === "loading"} style={{ minHeight: 44 }}>
+                    {fullStatus === "loading" ? "Loading…" : fullStatus === "failed" ? "Try again" : "Load full article"}
+                  </Button>
+                  <span role="status">{fullStatus === "failed" ? "Couldn't get more text from the site." : "Showing the feed's version."}</span>
+                  <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ color: T.accent, textDecoration: "none", fontWeight: 600 }}>Open original ↗</a>
                 </div>
               )}
 

@@ -441,11 +441,12 @@ function stripHtml(html) {
 // ── Article full-text fetcher ─────────────────────────────────
 // Fetches the actual article page and extracts readable body text.
 // This is what powers the reader view — NOT the RSS description.
-export async function fetchArticleContent(articleUrl) {
-  if (_articleCache.has(articleUrl)) return _articleCache.get(articleUrl);
+// force: skip both caches and fetch the page again (manual "Load full article").
+export async function fetchArticleContent(articleUrl, { force = false } = {}) {
+  if (!force && _articleCache.has(articleUrl)) return _articleCache.get(articleUrl);
 
   // Check persistent offline cache — serves cached articles when offline
-  const persisted = await getOfflineArticle(articleUrl);
+  const persisted = force ? null : await getOfflineArticle(articleUrl);
   if (persisted) { _articleCache.set(articleUrl, persisted); return persisted; }
 
   const rawHtml = await proxiedFetch(articleUrl);

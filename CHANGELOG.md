@@ -3,6 +3,10 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+## [2.1.11] — 2026-12-27 00:09
+
+- [Feature] "Load full article" button in the reader when only the feed's version is showing, with a message if the site gives nothing more
+
 ## [2.1.10] — 2026-12-19 00:42
 
 - [Feature] Nested tags: name a tag like `philosophy/stoicism` to group it under a parent; opening, renaming or deleting the parent includes its sub-tags
