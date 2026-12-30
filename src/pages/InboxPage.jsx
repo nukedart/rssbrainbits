@@ -1073,7 +1073,10 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
   // Used by ContentViewer's onSave/onUnsave — keeps savedUrls AND savedItems in sync
   function handleViewerSave(item) {
     if (!item.isPodcast) saveArticleOffline(item.url).catch(() => {});
-    saveItem(user.id, item).catch(() => {});
+    saveItem(user.id, item).catch(() => { // failed: don't leave it looking saved
+      setSavedUrls(prev => { const n = new Set(prev); n.delete(item.url); return n; });
+      setSavedItems(prev => prev.filter(i => i.url !== item.url));
+    });
     setSavedUrls(prev => { const n = new Set(prev); n.add(item.url); return n; });
     setSavedItems(prev => prev.some(i => i.url === item.url) ? prev : [{
       url: item.url, title: item.title, source: item.source,
@@ -1084,7 +1087,11 @@ export default function InboxPage({ filterMode = "all", smartFeedDef = null, fee
   }
   function handleViewerUnsave(url) {
     unsaveArticleOffline(url).catch(() => {});
-    unsaveItem(user.id, url).catch(() => {});
+    const removed = savedItems.find(i => i.url === url);
+    unsaveItem(user.id, url).catch(() => { // failed: it is still saved
+      setSavedUrls(prev => new Set(prev).add(url));
+      if (removed) setSavedItems(prev => [removed, ...prev.filter(i => i.url !== url)]);
+    });
     setSavedUrls(prev => { const n = new Set(prev); n.delete(url); return n; });
     setSavedItems(prev => prev.filter(i => i.url !== url));
   }

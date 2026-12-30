@@ -50,7 +50,7 @@ Type these in the chat to trigger focused agent workflows:
 
 | Command | What it does |
 |---|---|
-| `/iterate [N]` | **Action loop** — audit → pick one issue → fix → test → deploy. Runs N times if given (e.g. `/iterate 3`) |
+| `/iterate [N]` | **Action loop** — audit → pick one issue → fix → test → open a pull request (never push to `main`). Runs N times if given (e.g. `/iterate 3`) |
 | `/ux [N]`      | **Action loop** — UX/UI improvements: tap targets, accessibility, empty states, micro-interactions. Runs N times if given |
 | `/perf`        | **Audit only** — bundle sizes + Lighthouse trend + top 3 perf wins. No changes made |
 | `/nav`         | **Audit only** — navigation consistency, mobile overflow, label clarity. No changes made |
@@ -175,9 +175,9 @@ Minimize token usage at every step. This directly reduces Claude Pro consumption
 `App.jsx` manages routing via React state (`currentPage`), not React Router. Pages are `React.lazy`-loaded. Navigation is driven by Sidebar (desktop) and BottomNav (mobile).
 
 ### Data flow
-- **Feeds** are stored in Supabase `feeds` table; RSS content is fetched client-side via a race between three CORS proxies (`corsproxy.io`, `allorigins.win`, `codetabs.com`) with results cached in `localStorage` via `feedCache.js`.
+- **Feeds** are stored in Supabase `feeds` table; RSS content is fetched client-side through the Cloudflare Worker (signed-in users only); public CORS proxies are used only when no `VITE_PROXY_URL` is set. Results are cached in `localStorage` via `feedCache.js`.
 - **Auth** lives in `useAuth.jsx` (Supabase Auth context). All DB queries go through `src/lib/supabase.js`, which wraps the Supabase client with helper functions.
-- **AI summaries** call Anthropic Claude Haiku either directly (`VITE_ANTHROPIC_API_KEY`) or via an optional Cloudflare Worker proxy (`VITE_PROXY_URL`). Logic is in `fetchers.js`.
+- **AI summaries** go through the `summarize` Edge Function or the Cloudflare Worker (`VITE_PROXY_URL`). AI keys stay server-side; never put one in a `VITE_` variable. Logic is in `fetchers.js`.
 - **Article reading** uses Mozilla Readability for clean extraction; full-screen reading is `ContentViewer.jsx`.
 - **TTS** uses the browser Web Speech API with word-sync via `onboundary` events.
 
@@ -204,7 +204,6 @@ Schema is in `supabase-schema.sql`. All tables use Row-Level Security — users 
 ```
 VITE_SUPABASE_URL        # Required
 VITE_SUPABASE_ANON_KEY   # Required
-VITE_ANTHROPIC_API_KEY   # Optional: direct AI summaries
 VITE_PROXY_URL           # Optional: Cloudflare Worker proxy URL
 ```
 

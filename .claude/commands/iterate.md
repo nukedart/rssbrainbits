@@ -3,7 +3,7 @@
 ## Repeat count
 Arguments passed: `$ARGUMENTS`
 
-- If `$ARGUMENTS` is a positive integer N, run the full protocol below **N times in sequence**, completing each iteration fully (audit → fix → test → deploy) before starting the next.
+- If `$ARGUMENTS` is a positive integer N, run the full protocol below **N times in sequence**, completing each iteration fully (audit → fix → test → pull request) before starting the next.
 - If `$ARGUMENTS` is empty or not a number, run the protocol **once**.
 - After each iteration, briefly note "Iteration X/N done" before continuing to the next.
 - Cap at 10 to avoid runaway loops.
@@ -54,8 +54,8 @@ Also append a new row to AGENT_LOG.md in this format:
 ```
 Use today's date. The version will be the current version + 1 patch (check package.json).
 
-**Step 6 — Deploy**
-Run `npm run deploy`. Report the version number deployed.
+**Step 6 — Open a pull request**
+Never push to `main` or run `npm run deploy`: a push to `main` goes live. Commit on a new branch, push that branch, and open a pull request for the owner to review. Report its link.
 
 **Step 7 — Log**
 Report back:

@@ -48,3 +48,60 @@ export async function authenticate(request, env, fetchImpl = fetch) {
     return { ok: false, status: 503, error: "Auth check failed" };
   }
 }
+
+// authenticate() with a short memory: a feed refresh makes many proxy calls with one token.
+const _verified = new Map();
+export async function authenticateCached(request, env, fetchImpl = fetch, ttlMs = 60000) {
+  const key = request.headers.get("Authorization") || "";
+  if (key && _verified.get(key) > Date.now()) return { ok: true };
+  const auth = await authenticate(request, env, fetchImpl);
+  if (auth.ok && key) {
+    if (_verified.size >= 500) _verified.clear();
+    _verified.set(key, Date.now() + ttlMs);
+  }
+  return auth;
+}
+
+// Only feed, page and data responses may be proxied. Some servers label feeds as binary.
+export function isAllowedContent(contentType, body) {
+  const type = String(contentType || "").split(";")[0].trim().toLowerCase();
+  if (!type || /^text\/|[/+](xml|json)$|^application\/(javascript|xhtml)/.test(type)) return true;
+  return /^\s*<(\?xml|rss|feed|rdf:)/i.test(body);
+}
+
+// Counts one AI call against the caller's daily ceiling (see consume_ai_quota in migrations).
+export async function consumeQuota(request, env, fetchImpl = fetch, isSummary = false) {
+  if (env.ALLOW_UNAUTHENTICATED === "true") return { ok: true };
+  try {
+    const res = await fetchImpl(`${env.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/rpc/consume_ai_quota`, {
+      method: "POST",
+      headers: {
+        Authorization: request.headers.get("Authorization"),
+        apikey: env.SUPABASE_ANON_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ p_summary: isSummary }),
+    });
+    if (!res.ok) return { ok: false, status: 503, error: "Usage check failed" };
+    return (await res.json()) === true
+      ? { ok: true }
+      : { ok: false, status: 429, error: "Daily AI limit reached. Try again tomorrow." };
+  } catch {
+    return { ok: false, status: 503, error: "Usage check failed" };
+  }
+}
+
+// fetch() that re-checks every redirect hop, so a public URL cannot bounce to a private one.
+export async function fetchPublic(url, init = {}, fetchImpl = fetch, maxHops = 5) {
+  let current = new URL(url);
+  for (let hop = 0; hop <= maxHops; hop++) {
+    if (!["http:", "https:"].includes(current.protocol) || isPrivateHost(current.hostname)) {
+      throw new Error("Private or unsupported address");
+    }
+    const res = await fetchImpl(current.toString(), { ...init, redirect: "manual" });
+    const location = res.headers.get("Location");
+    if (res.status < 300 || res.status >= 400 || !location) return res;
+    current = new URL(location, current);
+  }
+  throw new Error("Too many redirects");
+}

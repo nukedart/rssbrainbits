@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  const customerId = user.user_metadata?.stripe_customer_id;
+  const customerId = user.app_metadata?.stripe_customer_id;
   if (!customerId) {
     return new Response(
       JSON.stringify({ error: "No Stripe customer found. Please contact support." }),

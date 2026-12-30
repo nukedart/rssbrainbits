@@ -983,7 +983,7 @@ export function SettingsPage({ feeds: appFeeds = [], folders: appFolders = [], o
 
 
         {/* Admin — analytics shortcut */}
-        {user?.user_metadata?.is_admin && onNavigate && (
+        {user?.app_metadata?.is_admin && onNavigate && (
           <button onClick={() => onNavigate("analytics")} style={{
             display: "flex", alignItems: "center", justifyContent: "space-between",
             padding: "14px 18px", background: T.card, border: `1px solid ${T.border}`,
@@ -1949,7 +1949,7 @@ function DataPrivacyCard({ T, user }) {
     setDeleting(true);
     try {
       // Delete all user data first (RLS cascade handles most, but explicit for safety)
-      await Promise.all([
+      const results = await Promise.all([
         supabase.from("history").delete().eq("user_id", user.id),
         supabase.from("saved").delete().eq("user_id", user.id),
         supabase.from("highlights").delete().eq("user_id", user.id),
@@ -1959,6 +1959,9 @@ function DataPrivacyCard({ T, user }) {
         supabase.from("smart_feeds").delete().eq("user_id", user.id),
         supabase.from("feed_folders").delete().eq("user_id", user.id),
       ]);
+      // supabase-js reports failures in the result instead of throwing
+      const failed = results.find(r => r.error);
+      if (failed) throw failed.error;
       await supabase.auth.signOut();
       window.location.reload();
     } catch (e) { setMsg("Deletion failed: " + e.message); setDeleting(false); }

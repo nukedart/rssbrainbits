@@ -196,12 +196,11 @@ Open `.env.local` in any text editor (VS Code, Notepad, etc.) and fill in your v
 ```
 VITE_SUPABASE_URL=https://your-project-id.supabase.co
 VITE_SUPABASE_ANON_KEY=your-anon-public-key-here
-VITE_ANTHROPIC_API_KEY=sk-ant-your-key-here
 ```
 
 Where to get each:
 - **Supabase values:** from Step 2d above
-- **Anthropic key:** [console.anthropic.com](https://console.anthropic.com) → API Keys → Create Key. Set a spend cap under Billing → Spend limits (start with $5).
+- **Anthropic key:** never goes in `.env.local` or any `VITE_` variable (those ship to the browser). Set it server-side with `supabase secrets set ANTHROPIC_API_KEY=...`, and set a spend cap in the Anthropic console.
 
 ### 3c. Update the base path for your repo name
 
@@ -261,7 +260,6 @@ Your `.env.local` file is local only (never pushed to git). For the deployed ver
 |---|---|
 | `VITE_SUPABASE_URL` | Your Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | Your Supabase anon key |
-| `VITE_ANTHROPIC_API_KEY` | Your Anthropic API key |
 
 ### 5b. Enable GitHub Pages
 
@@ -373,7 +371,7 @@ GitHub Actions rebuilds and redeploys automatically in ~2 minutes.
 | Blank page on load | Check browser console for errors. Usually a typo in env variables. |
 | GitHub login loops back to login | Add your GitHub Pages URL to Supabase → Authentication → Redirect URLs |
 | RSS feed won't load | Open the feed URL directly in your browser first. Some feeds block the CORS proxy. |
-| AI summary fails | Verify `VITE_ANTHROPIC_API_KEY` is set in GitHub Secrets (not just .env.local) |
+| AI summary fails | Verify `ANTHROPIC_API_KEY` is set as a Supabase secret or in the Admin panel |
 | TTS doesn't speak | Some browsers require a user interaction first. Click the play button, not just opening the player. |
 | TTS word sync is off | This varies by browser. Chrome on desktop and Safari on iPhone give the most accurate boundary events. |
 | Highlights don't save | Open DevTools console — usually a Supabase RLS policy issue. Re-run the schema SQL. |

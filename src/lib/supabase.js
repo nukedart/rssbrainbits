@@ -51,7 +51,7 @@ export async function getFeeds(userId) {
   return data;
 }
 
-export async function addFeed(userId, feed) {
+async function addFeedWrite(userId, feed) {
   // Validate feed URL format
   if (feed.url) {
     try {
@@ -70,7 +70,7 @@ export async function addFeed(userId, feed) {
   return data;
 }
 
-export async function updateFeedSettings(feedId, settings) {
+async function updateFeedSettingsWrite(feedId, settings) {
   // settings: { name, fetch_full_content }
   const { data, error } = await supabase
     .from("feeds").update(settings).eq("id", feedId).select().single();
@@ -78,7 +78,7 @@ export async function updateFeedSettings(feedId, settings) {
   return data;
 }
 
-export async function deleteFeed(feedId) {
+async function deleteFeedWrite(feedId) {
   const { error } = await supabase.from("feeds").delete().eq("id", feedId);
   if (error) throw error;
 }
@@ -100,7 +100,7 @@ export async function addToHistory(userId, item) {
   if (error) throw error;
 }
 
-export async function clearHistory(userId) {
+async function clearHistoryWrite(userId) {
   const { error } = await supabase.from("history").delete().eq("user_id", userId);
   if (error) throw error;
 }
@@ -114,7 +114,7 @@ export async function getSaved(userId, limit = 200) {
   return data;
 }
 
-export async function saveItem(userId, item) {
+async function saveItemWrite(userId, item) {
   const { error } = await supabase.from("saved").upsert(
     { user_id: userId, url: item.url, title: item.title, source: item.source,
       summary: item.summary || null, is_read_later: true, saved_at: new Date().toISOString() },
@@ -123,7 +123,7 @@ export async function saveItem(userId, item) {
   if (error) throw error;
 }
 
-export async function unsaveItem(userId, url) {
+async function unsaveItemWrite(userId, url) {
   const { error } = await supabase.from("saved").delete().eq("user_id", userId).eq("url", url);
   if (error) throw error;
 }
@@ -137,19 +137,19 @@ export async function getHighlights(userId, articleUrl) {
   return data;
 }
 
-export async function addHighlight(userId, highlight) {
+async function addHighlightWrite(userId, highlight) {
   const { data, error } = await supabase
     .from("highlights").insert({ user_id: userId, ...highlight }).select().single();
   if (error) throw error;
   return data;
 }
 
-export async function updateHighlightNote(highlightId, note) {
+async function updateHighlightNoteWrite(highlightId, note) {
   const { error } = await supabase.from("highlights").update({ note }).eq("id", highlightId);
   if (error) throw error;
 }
 
-export async function updateHighlightTags(highlightId, tags) {
+async function updateHighlightTagsWrite(highlightId, tags) {
   const { error } = await supabase.from("highlights").update({ tags }).eq("id", highlightId);
   if (error) throw error;
 }
@@ -182,12 +182,12 @@ export async function replaceTagAcrossHighlights(userId, from, to = null) {
   return changed;
 }
 
-export async function deleteHighlight(highlightId) {
+async function deleteHighlightWrite(highlightId) {
   const { error } = await supabase.from("highlights").delete().eq("id", highlightId);
   if (error) throw error;
 }
 
-export async function deleteHighlights(ids) {
+async function deleteHighlightsWrite(ids) {
   const { error } = await supabase.from("highlights").delete().in("id", ids);
   if (error) throw error;
 }
@@ -201,7 +201,7 @@ export async function getArticleTags(userId, articleUrl) {
   return data;
 }
 
-export async function addArticleTag(userId, articleUrl, articleTitle, tag) {
+async function addArticleTagWrite(userId, articleUrl, articleTitle, tag) {
   const { data, error } = await supabase.from("article_tags")
     .upsert({ user_id: userId, article_url: articleUrl, article_title: articleTitle, tag },
       { onConflict: "user_id,article_url,tag" })
@@ -210,7 +210,7 @@ export async function addArticleTag(userId, articleUrl, articleTitle, tag) {
   return data;
 }
 
-export async function deleteArticleTag(tagId) {
+async function deleteArticleTagWrite(tagId) {
   const { error } = await supabase.from("article_tags").delete().eq("id", tagId);
   if (error) throw error;
 }
@@ -233,7 +233,7 @@ export async function getReadLater(userId) {
   return data;
 }
 
-export async function addReadLater(userId, item) {
+async function addReadLaterWrite(userId, item) {
   const { error } = await supabase.from("saved").upsert(
     { user_id: userId, url: item.url, title: item.title, source: item.source,
       summary: item.summary || null, is_read_later: true, saved_at: new Date().toISOString() },
@@ -242,7 +242,7 @@ export async function addReadLater(userId, item) {
   if (error) throw error;
 }
 
-export async function removeReadLater(userId, url) {
+async function removeReadLaterWrite(userId, url) {
   const { error } = await supabase.from("saved").delete().eq("user_id", userId).eq("url", url);
   if (error) throw error;
 }
@@ -270,7 +270,7 @@ export async function markRead(userId, url, feedId = null) {
   if (error) throw error;
 }
 
-export async function markAllRead(userId, urls) {
+async function markAllReadWrite(userId, urls) {
   if (!urls?.length) return;
   const now = new Date().toISOString();
   const { error } = await supabase.from("read_items").upsert(
@@ -333,7 +333,7 @@ export async function getSmartFeeds(userId) {
   return (data || []).map(sf => ({ ...sf, feed_ids: sf.feed_ids ?? null, match_mode: sf.match_mode ?? "any" }));
 }
 
-export async function addSmartFeed(userId, { name, keywords, color, feed_ids = null, match_mode = "any" }) {
+async function addSmartFeedWrite(userId, { name, keywords, color, feed_ids = null, match_mode = "any" }) {
   const payload = { user_id: userId, name, keywords, color };
   if (feed_ids?.length) payload.feed_ids = feed_ids;
   if (match_mode && match_mode !== "any") payload.match_mode = match_mode;
@@ -343,7 +343,7 @@ export async function addSmartFeed(userId, { name, keywords, color, feed_ids = n
   return data;
 }
 
-export async function updateSmartFeed(id, { name, keywords, color, feed_ids = null, match_mode = "any" }) {
+async function updateSmartFeedWrite(id, { name, keywords, color, feed_ids = null, match_mode = "any" }) {
   const payload = { name, keywords, color };
   payload.feed_ids = feed_ids?.length ? feed_ids : null;
   payload.match_mode = match_mode || "any";
@@ -353,7 +353,7 @@ export async function updateSmartFeed(id, { name, keywords, color, feed_ids = nu
   return data;
 }
 
-export async function deleteSmartFeed(id) {
+async function deleteSmartFeedWrite(id) {
   const { error } = await supabase.from("smart_feeds").delete().eq("id", id);
   if (error) throw error;
 }
@@ -523,7 +523,7 @@ export async function getHighlightReviews(userId, limit = 200) {
   return data;
 }
 
-export async function upsertHighlightReview(userId, highlightId, { ease, interval, next_review }) {
+async function upsertHighlightReviewWrite(userId, highlightId, { ease, interval, next_review }) {
   const { error } = await supabase
     .from("highlight_reviews")
     .upsert(
@@ -558,27 +558,27 @@ export async function getFolders(userId) {
   return data || [];
 }
 
-export async function addFolder(userId, { name, color = "gray" }) {
+async function addFolderWrite(userId, { name, color = "gray" }) {
   const { data, error } = await supabase
     .from("feed_folders").insert({ user_id: userId, name, color }).select().single();
   if (error) throw error;
   return data;
 }
 
-export async function updateFolder(id, updates) {
+async function updateFolderWrite(id, updates) {
   const { data, error } = await supabase
     .from("feed_folders").update(updates).eq("id", id).select().single();
   if (error) throw error;
   return data;
 }
 
-export async function deleteFolder(id) {
+async function deleteFolderWrite(id) {
   // Feeds in the folder become ungrouped (folder_id SET NULL via cascade)
   const { error } = await supabase.from("feed_folders").delete().eq("id", id);
   if (error) throw error;
 }
 
-export async function setFeedFolder(feedId, folderId) {
+async function setFeedFolderWrite(feedId, folderId) {
   const { data, error } = await supabase
     .from("feeds").update({ folder_id: folderId }).eq("id", feedId).select().single();
   if (error) throw error;
@@ -623,7 +623,7 @@ export async function getAppConfig(key) {
 }
 
 // Upsert a config value. Admin-only via RLS.
-export async function setAppConfig(key, value) {
+async function setAppConfigWrite(key, value) {
   const { error } = await supabase
     .from("app_config")
     .upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: "key" });
@@ -643,7 +643,7 @@ export async function getAppSecret(key) {
   return data?.value ?? null;
 }
 
-export async function setAppSecret(key, value) {
+async function setAppSecretWrite(key, value) {
   if (!value?.trim()) {
     const { error } = await supabase.from("app_secrets").delete().eq("key", key);
     if (error) throw error;
@@ -654,3 +654,43 @@ export async function setAppSecret(key, value) {
     if (error) throw error;
   }
 }
+
+// ── Failed writes are always reported ─────────────────────────
+// Every write the user starts goes through here, so a failure can't look like success.
+function reportsFailure(write) {
+  return async (...args) => {
+    try {
+      return await write(...args);
+    } catch (error) {
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("fb-write-error", { detail: error }));
+      throw error;
+    }
+  };
+}
+
+export const addFeed = reportsFailure(addFeedWrite);
+export const updateFeedSettings = reportsFailure(updateFeedSettingsWrite);
+export const deleteFeed = reportsFailure(deleteFeedWrite);
+export const clearHistory = reportsFailure(clearHistoryWrite);
+export const saveItem = reportsFailure(saveItemWrite);
+export const unsaveItem = reportsFailure(unsaveItemWrite);
+export const addHighlight = reportsFailure(addHighlightWrite);
+export const updateHighlightNote = reportsFailure(updateHighlightNoteWrite);
+export const updateHighlightTags = reportsFailure(updateHighlightTagsWrite);
+export const deleteHighlight = reportsFailure(deleteHighlightWrite);
+export const deleteHighlights = reportsFailure(deleteHighlightsWrite);
+export const addArticleTag = reportsFailure(addArticleTagWrite);
+export const deleteArticleTag = reportsFailure(deleteArticleTagWrite);
+export const addReadLater = reportsFailure(addReadLaterWrite);
+export const removeReadLater = reportsFailure(removeReadLaterWrite);
+export const markAllRead = reportsFailure(markAllReadWrite);
+export const addSmartFeed = reportsFailure(addSmartFeedWrite);
+export const updateSmartFeed = reportsFailure(updateSmartFeedWrite);
+export const deleteSmartFeed = reportsFailure(deleteSmartFeedWrite);
+export const upsertHighlightReview = reportsFailure(upsertHighlightReviewWrite);
+export const addFolder = reportsFailure(addFolderWrite);
+export const updateFolder = reportsFailure(updateFolderWrite);
+export const deleteFolder = reportsFailure(deleteFolderWrite);
+export const setFeedFolder = reportsFailure(setFeedFolderWrite);
+export const setAppConfig = reportsFailure(setAppConfigWrite);
+export const setAppSecret = reportsFailure(setAppSecretWrite);

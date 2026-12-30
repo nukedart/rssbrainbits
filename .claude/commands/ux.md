@@ -96,8 +96,8 @@ Append to AGENT_LOG.md:
 ```
 Use today's date. Version = current version + 1 patch (check package.json).
 
-**Step 6 — Deploy**
-Run `npm run deploy`. Report the version number.
+**Step 6 — Open a pull request**
+Never push to `main` or run `npm run deploy`: a push to `main` goes live. Commit on a new branch, push that branch, and open a pull request for the owner to review. Report its link.
 
 **Step 7 — Report**
 - What was changed (file + line range)

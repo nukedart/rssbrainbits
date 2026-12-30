@@ -13,6 +13,9 @@ describe("getPlan", () => {
     const u = { app_metadata: { plan: "pro" }, user_metadata: { plan: "free" } };
     expect(getPlan(u)).toBe(PLANS.pro);
   });
+  it("ignores a self-assigned plan in user_metadata", () => {
+    expect(getPlan({ app_metadata: {}, user_metadata: { plan: "pro" } })).toBe(PLANS.free);
+  });
 });
 
 describe("isProUser", () => {

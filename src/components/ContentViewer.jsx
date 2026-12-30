@@ -474,7 +474,7 @@ export default function ContentViewer({ item, onClose, onNext, onPrev, inline = 
     }
 
     // Increment usage counter for free users
-    if (user && !isProUser(user) && result && !result.startsWith("You've used")) {
+    if (user && !isProUser(user) && result && !result.startsWith("AI summarization") && !result.startsWith("You've used")) {
       try { await incrementAiUsage(user.id); } catch { /* non-fatal */ }
     }
 
@@ -852,7 +852,7 @@ export default function ContentViewer({ item, onClose, onNext, onPrev, inline = 
             <div style={{ fontSize: 13, color: T.textSecondary, marginBottom: 20, lineHeight: 1.6 }}>{error}</div>
             <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap" }}>
               <Button onClick={() => { setRetryKey(k => k + 1); }}>↺ Retry</Button>
-              <Button variant="secondary" onClick={() => window.open(item.url, "_blank")}>Open in browser ↗</Button>
+              <Button variant="secondary" onClick={() => window.open(item.url, "_blank", "noopener,noreferrer")}>Open in browser ↗</Button>
             </div>
           </div>
         )}
@@ -1437,7 +1437,7 @@ function OverflowMenu({ T, item, content, yt, highlights, tags, showTags, setSho
   const menuItems = (
     <>
       {isMobile && menuItem("Share", handleShare)}
-      {item?.url && menuItem("Open in browser ↗", () => window.open(item.url, "_blank"))}
+      {item?.url && menuItem("Open in browser ↗", () => window.open(item.url, "_blank", "noopener,noreferrer"))}
       <div style={{ height:1, background:T.border, margin:"4px 0" }} />
       {menuItem(showTags ? "Hide tags" : `Tags${tags.length > 0 ? ` (${tags.length})` : ""}`, () => setShowTags(v => !v))}
       {!yt?.isYouTube && menuItem(`Highlights${highlights.length > 0 ? ` (${highlights.length})` : ""}`, () => setShowDrawer(true))}

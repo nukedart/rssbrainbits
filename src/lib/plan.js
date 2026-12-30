@@ -37,14 +37,14 @@ export const PLANS = {
 
 export function getPlan(user) {
   if (!user) return PLANS.free;
-  // app_metadata is admin-only and survives OAuth re-logins; user_metadata is kept as fallback
-  const plan = user.app_metadata?.plan || user.user_metadata?.plan;
+  // app_metadata only: users can edit their own user_metadata
+  const plan = user.app_metadata?.plan;
   return PLANS[plan] || PLANS.free;
 }
 
 export function getPlanName(user) {
   if (!user) return "free";
-  return user.app_metadata?.plan || user.user_metadata?.plan || "free";
+  return user.app_metadata?.plan || "free";
 }
 
 export function isProUser(user) {

@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
 
   try {
     // Reuse existing Stripe customer if we have one
-    const existingCustomerId = user.user_metadata?.stripe_customer_id;
+    const existingCustomerId = user.app_metadata?.stripe_customer_id;
 
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",

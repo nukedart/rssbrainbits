@@ -1,7 +1,7 @@
 // ── Analytics Dashboard ───────────────────────────────────────
-// Admin-only. Access gated by is_admin in user_metadata.
+// Admin-only. Access gated by is_admin in app_metadata.
 // Set via Supabase SQL editor:
-//   UPDATE auth.users SET raw_user_meta_data = raw_user_meta_data || '{"is_admin":true}'
+//   UPDATE auth.users SET raw_app_meta_data = raw_app_meta_data || '{"is_admin":true}'
 //   WHERE email = 'your@email.com';
 import { useState, useEffect } from "react";
 import { useTheme } from "../hooks/useTheme";
@@ -336,7 +336,7 @@ function AISettingsTab({ T }) {
 export default function AnalyticsPage() {
   const { T } = useTheme();
   const { user } = useAuth();
-  const isAdmin = user?.user_metadata?.is_admin === true;
+  const isAdmin = user?.app_metadata?.is_admin === true;
 
   const [tab, setTab] = useState("analytics"); // 'analytics' | 'ai-settings'
   const [loading, setLoading] = useState(true);
@@ -450,7 +450,7 @@ export default function AnalyticsPage() {
         <div style={{ fontSize: 32 }}>🔒</div>
         <div style={{ fontSize: 14, fontWeight: 600, color: T.text }}>Admin only</div>
         <div style={{ fontSize: 13 }}>Set <code style={{ background: T.surface2, padding: "1px 5px",
-          borderRadius: 4 }}>is_admin: true</code> in your user metadata to access this page.</div>
+          borderRadius: 4 }}>is_admin: true</code> in your app metadata to access this page.</div>
       </div>
     );
   }

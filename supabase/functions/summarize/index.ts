@@ -54,7 +54,14 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON" }, 400); }
 
   const { text, title, style = "keypoints" } = body;
-  if (!text) return json({ error: "Missing 'text' field" }, 400);
+  if (typeof text !== "string" || !text) return json({ error: "Missing 'text' field" }, 400);
+
+  // ── Server-side daily ceiling ────────────────────────────
+  const { data: allowed, error: quotaError } = await userClient.rpc("consume_ai_quota", {
+    p_summary: style !== "morning_brief",
+  });
+  if (quotaError) return json({ error: "Usage check failed" }, 503);
+  if (!allowed) return json({ error: "Daily AI limit reached. Try again tomorrow." }, 429);
 
   // ── Resolve provider (request → app_config → default) ────
   let provider = body.provider;
@@ -75,7 +82,7 @@ Deno.serve(async (req) => {
 
   const prompt    = PROMPTS[style] || PROMPTS.keypoints;
   const maxTokens = style === "morning_brief" ? 200 : style === "actions" ? 1000 : 800;
-  const content   = `${prompt}\n\nTitle: "${title || "Untitled"}"\n\nArticle:\n${text.slice(0, 6000)}`;
+  const content   = `${prompt}\n\nTitle: "${String(title || "Untitled").slice(0, 300)}"\n\nArticle:\n${text.slice(0, 6000)}`;
 
   // ── Call the active provider ──────────────────────────────
   try {

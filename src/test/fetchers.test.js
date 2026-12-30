@@ -200,23 +200,19 @@ describe("proxy fallback", () => {
     expect(requested("own")).toHaveLength(1);
   });
 
-  it("retries the Worker once, then uses public proxies when it keeps returning a block page", async () => {
+  it("sends the session token to the Worker", async () => {
     const { fetchRSSFeed } = await load({ proxy: WORKER });
-    route({ own: () => reply("<!doctype html><title>Just a moment</title>"), corsproxy: () => reply(oneItem) });
-    expect((await fetchRSSFeed(FEED)).items[0].title).toBe("Hello");
-    expect(requested("own")).toHaveLength(2);
-    expect(requested("corsproxy")).toHaveLength(1);
+    route({ own: () => reply(oneItem) });
+    await fetchRSSFeed(FEED);
+    expect(requested("own")[0][1].headers).toEqual({ Authorization: "Bearer tok" });
   });
 
-  it("only hedges to public proxies after the Worker has stalled for 2.5s", async () => {
+  it("never sends the feed address to a third party when a Worker is configured", async () => {
     const { fetchRSSFeed } = await load({ proxy: WORKER });
-    vi.useFakeTimers();
-    route({ own: () => new Promise(() => {}), corsproxy: () => reply(oneItem) });
-    const pending = fetchRSSFeed(FEED);
-    await vi.advanceTimersByTimeAsync(2400);
-    expect(requested("corsproxy")).toHaveLength(0);
-    await vi.advanceTimersByTimeAsync(200);
-    expect((await pending).items[0].title).toBe("Hello");
+    route({ own: () => reply("<!doctype html><title>Just a moment</title>"), corsproxy: () => reply(oneItem), rss2json: () => reply(oneItem) });
+    await expect(fetchRSSFeed(FEED)).rejects.toThrow();
+    expect(requested("own")).toHaveLength(2);
+    for (const host of ["corsproxy", "allorigins", "codetabs", "rss2json"]) expect(requested(host)).toHaveLength(0);
   });
 
   it("aborts a hung request and reports failure", async () => {
@@ -340,7 +336,7 @@ describe("summarizeContent", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     h.supabase.functions.invoke.mockRejectedValue(new Error("edge down"));
     fetchMock.mockResolvedValue(reply("quota exceeded", 429));
-    await expect(summarizeContent("t", "T")).resolves.toBe("Summarization failed. Please try again.");
+    await expect(summarizeContent("t", "T")).resolves.toBe("AI summarization failed. Please try again.");
     expect(fetchMock).toHaveBeenCalledTimes(fetches);
   });
 });
@@ -523,5 +519,14 @@ describe("input type detection", () => {
   ])("%s -> %s", async (url, type) => {
     const { detectInputType } = await load();
     expect(detectInputType(url)).toBe(type);
+  });
+});
+
+describe("AI daily limit", () => {
+  it("reports the limit without retrying on the Worker", async () => {
+    const { summarizeContent } = await load({ proxy: WORKER });
+    h.supabase.functions.invoke.mockResolvedValue({ data: null, error: Object.assign(new Error("429"), { context: { status: 429 } }) });
+    await expect(summarizeContent("t", "T")).resolves.toMatch(/^AI summarization limit reached/);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

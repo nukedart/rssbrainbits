@@ -61,20 +61,20 @@ Deno.serve(async (req) => {
         const email = session.customer_details?.email || session.customer_email;
         const customerId = session.customer as string;
 
-        if (!email) break;
-
-        await setPlan(email, "pro", customerId);
-        await logEvent(email, "upgraded", "pro");
+        const user = await findUser(session.metadata?.supabase_user_id, email);
+        if (!user) break;
+        await setPlan(user, "pro", customerId);
+        await logEvent(user.id, "upgraded", "pro");
         break;
       }
 
       // ── Subscription cancelled or expired → downgrade ─────
       case "customer.subscription.deleted": {
         const sub = event.data.object as Stripe.Subscription;
-        const email = await getEmailFromCustomer(sub.customer as string);
-        if (email) {
-          await setPlan(email, "free", sub.customer as string);
-          await logEvent(email, "cancelled", "free");
+        const user = await findSubscriber(sub);
+        if (user) {
+          await setPlan(user, "free", sub.customer as string);
+          await logEvent(user.id, "cancelled", "free");
         }
         break;
       }
@@ -92,10 +92,8 @@ Deno.serve(async (req) => {
       case "customer.subscription.updated": {
         const sub = event.data.object as Stripe.Subscription;
         const isActive = ["active", "trialing"].includes(sub.status);
-        const email = await getEmailFromCustomer(sub.customer as string);
-        if (email) {
-          await setPlan(email, isActive ? "pro" : "free", sub.customer as string);
-        }
+        const user = await findSubscriber(sub);
+        if (user) await setPlan(user, isActive ? "pro" : "free", sub.customer as string);
         break;
       }
     }
@@ -111,17 +109,32 @@ Deno.serve(async (req) => {
 
 // ── Helpers ───────────────────────────────────────────────────
 
-async function setPlan(email: string, plan: string, stripeCustomerId: string) {
-  // Find user by email
-  const { data: users, error } = await supabase.auth.admin.listUsers();
-  if (error) throw error;
-
-  const user = users.users.find(u => u.email === email);
-  if (!user) {
-    console.error(`User not found for email: ${email}`);
-    return;
+// Prefer the user id we attached at checkout; fall back to email, searching every page.
+async function findUser(userId: string | undefined, email: string | null) {
+  if (userId) {
+    const { data } = await supabase.auth.admin.getUserById(userId);
+    if (data?.user) return data.user;
   }
+  if (email) {
+    const wanted = email.toLowerCase();
+    for (let page = 1; ; page++) {
+      const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 });
+      if (error) throw error;
+      const user = data.users.find(u => u.email?.toLowerCase() === wanted);
+      if (user) return user;
+      if (data.users.length === 0) break;
+    }
+  }
+  console.error(`User not found (id=${userId}, email=${email})`);
+  return null;
+}
 
+async function findSubscriber(sub: Stripe.Subscription) {
+  const userId = sub.metadata?.supabase_user_id;
+  return findUser(userId, await getEmailFromCustomer(sub.customer as string));
+}
+
+async function setPlan(user: { id: string; app_metadata: Record<string, unknown> }, plan: string, stripeCustomerId: string) {
   // Store plan in app_metadata — this is admin-only and NOT overwritten by OAuth providers.
   // user_metadata IS wiped by GitHub/Google on every login, so we must NOT use it for plan.
   const { error: updateError } = await supabase.auth.admin.updateUserById(
@@ -137,7 +150,7 @@ async function setPlan(email: string, plan: string, stripeCustomerId: string) {
   );
 
   if (updateError) throw updateError;
-  console.log(`Set plan=${plan} for ${email}`);
+  console.log(`Set plan=${plan} for ${user.id}`);
 }
 
 async function getEmailFromCustomer(customerId: string): Promise<string | null> {
@@ -149,15 +162,6 @@ async function getEmailFromCustomer(customerId: string): Promise<string | null> 
   }
 }
 
-async function logEvent(email: string, event: string, plan: string) {
-  // Find user id
-  const { data: users } = await supabase.auth.admin.listUsers();
-  const user = users?.users.find(u => u.email === email);
-  if (!user) return;
-
-  await supabase.from("subscription_events").insert({
-    user_id: user.id,
-    event,
-    plan,
-  });
+async function logEvent(userId: string, event: string, plan: string) {
+  await supabase.from("subscription_events").insert({ user_id: userId, event, plan });
 }

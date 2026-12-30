@@ -24,12 +24,11 @@
  * in your GitHub repo secrets and .env.local
  */
 
-import { isPrivateHost, authenticate } from "./security.js";
+import { isPrivateHost, authenticate, authenticateCached, consumeQuota, fetchPublic, isAllowedContent } from "./security.js";
 
 const ALLOWED_ORIGIN = "https://rss.brainbits.us"; // your app domain
-
-// Content types we'll actually proxy (RSS, XML, HTML for discovery)
-const ALLOWED_CONTENT = ["xml", "rss", "atom", "html", "text", "json"];
+const ALLOWED_ORIGINS = [ALLOWED_ORIGIN, "http://localhost:5173", "http://localhost:4173"];
+const MAX_PROXY_BYTES = 10 * 1024 * 1024;
 
 export default {
   async fetch(request, env) {
@@ -43,7 +42,8 @@ export default {
 
     // ── AI routes require a signed-in Feedbox user ───────────
     if (request.method === "POST" && ["/summarize", "/ask", "/tags"].includes(url.pathname)) {
-      const auth = await authenticate(request, env);
+      let auth = await authenticate(request, env);
+      if (auth.ok) auth = await consumeQuota(request, env, fetch, url.pathname === "/summarize");
       if (!auth.ok) {
         return new Response(JSON.stringify({ error: auth.error }), {
           status: auth.status, headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
@@ -68,6 +68,14 @@ export default {
 
     // ── Route: GET ?url= (CORS proxy) ───────────────────────
     if (request.method === "GET") {
+      // The proxy is only for signed-in users of the app.
+      if (!ALLOWED_ORIGINS.includes(origin)) {
+        return new Response("Forbidden", { status: 403 });
+      }
+      const auth = await authenticateCached(request, env);
+      if (!auth.ok) {
+        return new Response(auth.error, { status: auth.status, headers: corsHeaders(origin) });
+      }
       return handleProxy(request, env, origin, url);
     }
 
@@ -135,7 +143,7 @@ async function handleAnthropicSummarize(env, origin, headers, text, title, style
         max_tokens: maxTokens,
         messages: [{
           role: "user",
-          content: `You are a reading assistant. ${prompt}\n\nTitle: "${title || "Untitled"}"\n\nArticle:\n${text.slice(0, 6000)}`,
+          content: `You are a reading assistant. ${prompt}\n\nTitle: "${String(title || "Untitled").slice(0, 300)}"\n\nArticle:\n${String(text).slice(0, 6000)}`,
         }],
       }),
     });
@@ -184,7 +192,7 @@ async function handleOpenAISummarize(env, origin, headers, text, title, style) {
         max_tokens: maxTokens,
         messages: [
           { role: "system", content: "You are a reading assistant." },
-          { role: "user", content: `${prompt}\n\nTitle: "${title || "Untitled"}"\n\nArticle:\n${text.slice(0, 6000)}` },
+          { role: "user", content: `${prompt}\n\nTitle: "${String(title || "Untitled").slice(0, 300)}"\n\nArticle:\n${String(text).slice(0, 6000)}` },
         ],
       }),
     });
@@ -231,7 +239,7 @@ async function handleAsk(request, env, origin) {
       body: JSON.stringify({
         model: "claude-haiku-4-5-20251001",
         max_tokens: 300,
-        messages: [{ role: "user", content: `Answer this question about the article concisely (2–4 sentences). Question: "${question}"\n\nTitle: "${title || "Untitled"}"\n\nArticle:\n${text.slice(0, 6000)}` }],
+        messages: [{ role: "user", content: `Answer this question about the article concisely (2–4 sentences). Question: "${String(question).slice(0, 500)}"\n\nTitle: "${String(title || "Untitled").slice(0, 300)}"\n\nArticle:\n${String(text).slice(0, 6000)}` }],
       }),
     });
     const data = await response.json();
@@ -259,7 +267,7 @@ async function handleTags(request, env, origin) {
       body: JSON.stringify({
         model: "claude-haiku-4-5-20251001",
         max_tokens: 60,
-        messages: [{ role: "user", content: `Suggest 3–5 concise tags for this article. Tags must be lowercase, 1–3 words, specific topics. Return ONLY a comma-separated list of tags, nothing else.\n\nTitle: "${title || ""}"\n\nArticle:\n${text.slice(0, 2000)}` }],
+        messages: [{ role: "user", content: `Suggest 3–5 concise tags for this article. Tags must be lowercase, 1–3 words, specific topics. Return ONLY a comma-separated list of tags, nothing else.\n\nTitle: "${String(title || "").slice(0, 300)}"\n\nArticle:\n${String(text).slice(0, 2000)}` }],
       }),
     });
     const data = await response.json();
@@ -300,7 +308,7 @@ async function handleProxy(request, env, origin, url) {
 
   // Fetch the target
   try {
-    const response = await fetch(targetUrl.toString(), {
+    const response = await fetchPublic(targetUrl.toString(), {
       headers: {
         "User-Agent":
           "Mozilla/5.0 (compatible; Feedbox/1.0; +https://rss.brainbits.us)",
@@ -309,12 +317,21 @@ async function handleProxy(request, env, origin, url) {
         "Accept-Language": "en-US,en;q=0.9",
         "Cache-Control": "no-cache",
       },
-      redirect: "follow",
       signal: AbortSignal.timeout(10000),
     });
 
     const contentType = response.headers.get("Content-Type") || "";
+    if (Number(response.headers.get("Content-Length")) > MAX_PROXY_BYTES) {
+      return new Response("Response too large", { status: 502, headers: corsHeaders(origin) });
+    }
     const body = await response.text();
+    if (body.length > MAX_PROXY_BYTES) {
+      return new Response("Response too large", { status: 502, headers: corsHeaders(origin) });
+    }
+
+    if (!isAllowedContent(contentType, body)) {
+      return new Response("Unsupported content type", { status: 415, headers: corsHeaders(origin) });
+    }
 
     if (!body.trim()) {
       return new Response("Empty response from target", { status: 502 });
@@ -325,8 +342,11 @@ async function handleProxy(request, env, origin, url) {
       headers: {
         ...corsHeaders(origin),
         "Content-Type": contentType || "text/plain; charset=utf-8",
-        "Cache-Control": response.ok ? "public, max-age=300, s-maxage=300" : "no-store",
+        "Cache-Control": response.ok ? "private, max-age=300" : "no-store",
         "X-Proxied-By": "feedbox-worker",
+        // Proxied pages must never run as content of this origin.
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "sandbox",
       },
     });
   } catch (err) {
@@ -342,8 +362,7 @@ async function handleProxy(request, env, origin, url) {
 
 // ── CORS headers ──────────────────────────────────────────────
 function corsHeaders(origin) {
-  const allowed = [ALLOWED_ORIGIN, "http://localhost:5173", "http://localhost:4173"];
-  const allowOrigin = allowed.includes(origin) ? origin : ALLOWED_ORIGIN;
+  const allowOrigin = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGIN;
   return {
     "Access-Control-Allow-Origin": allowOrigin,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",

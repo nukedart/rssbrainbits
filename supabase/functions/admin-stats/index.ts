@@ -2,7 +2,7 @@
  * Feedbox — Admin Stats (Supabase Edge Function)
  * ─────────────────────────────────────────────
  * Returns aggregated dashboard data for the admin panel.
- * Only callable by users with is_admin: true in user_metadata.
+ * Only callable by users with is_admin: true in app_metadata.
  *
  * SETUP:
  *   supabase functions deploy admin-stats
@@ -43,7 +43,7 @@ Deno.serve(async (req) => {
     });
   }
 
-  if (!user.user_metadata?.is_admin) {
+  if (user.app_metadata?.is_admin !== true) {
     return new Response(JSON.stringify({ error: "Forbidden" }), {
       status: 403, headers: { ...CORS, "Content-Type": "application/json" },
     });
@@ -60,7 +60,7 @@ Deno.serve(async (req) => {
   const { data: { users: allUsers } } = await adminClient.auth.admin.listUsers({ perPage: 1000 });
 
   const totalUsers   = allUsers.length;
-  const proUsers     = allUsers.filter(u => u.user_metadata?.plan === "pro").length;
+  const proUsers     = allUsers.filter(u => u.app_metadata?.plan === "pro").length;
   const freeUsers    = totalUsers - proUsers;
   const newUsers7d   = allUsers.filter(u => u.created_at >= ago7iso).length;
   const newUsers30d  = allUsers.filter(u => u.created_at >= ago30iso).length;
@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
     .map(u => ({
       id:         u.id,
       email:      u.email,
-      plan:       u.user_metadata?.plan || "free",
+      plan:       u.app_metadata?.plan || "free",
       created_at: u.created_at,
       last_sign_in: u.last_sign_in_at,
     }));

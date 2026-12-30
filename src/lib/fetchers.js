@@ -4,6 +4,7 @@ import { getAiProvider } from "./apiKeys.js";
 import { supabase } from "./supabase.js";
 import { getOfflineArticle, setOfflineArticle, pinOfflineArticle, unpinOfflineArticle } from "./offlineCache.js";
 import { hedgedRace } from "./hedgedRace.js";
+import { safeLink } from "./safeLink";
 // Readability is loaded lazily inside fetchArticleContent to keep the initial bundle lean.
 
 // Own Cloudflare Worker proxy — fast, free, private, no rate limits.
@@ -40,11 +41,21 @@ function looksLikeBlockPage(text) {
   return false;
 }
 
-async function fetchWithTimeout(url, ms = TIMEOUT_MS) {
+async function authHeader() {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const token = data?.session?.access_token;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {}; // unauthenticated
+  }
+}
+
+async function fetchWithTimeout(url, ms = TIMEOUT_MS, headers) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   try {
-    const res = await fetch(url, { signal: controller.signal });
+    const res = await fetch(url, { signal: controller.signal, ...(headers && { headers }) });
     // Keep the abort timer alive until the body is consumed so a stalled body can't hang forever
     for (const m of ["text", "json"]) {
       const orig = res[m]?.bind(res);
@@ -68,7 +79,8 @@ const OWN_TIMEOUT_MS = 4000;
 const FALLBACK_TIMEOUT_MS = 6000;
 
 async function viaOwnProxy(enc) {
-  const res = await fetchWithTimeout(OWN_PROXY + enc, OWN_TIMEOUT_MS);
+  // The Worker only serves signed-in users.
+  const res = await fetchWithTimeout(OWN_PROXY + enc, OWN_TIMEOUT_MS, await authHeader());
   if (!res.ok) throw new Error(`own-proxy ${res.status}`);
   const text = await res.text();
   if (!text?.trim() || looksLikeBlockPage(text)) throw new Error("own-proxy blocked");
@@ -85,7 +97,9 @@ async function proxiedFetch(targetUrl) {
     ? () => hedgedRace(() => viaOwnProxy(enc), [() => viaOwnProxy(enc)], OWN_RETRY_MS, "own-proxy failed")
     : null;
 
-  const fallbacks = [
+  // With our own Worker configured, feed addresses are never sent to third parties.
+  // The public proxies are only for installs that have no Worker (local development).
+  const fallbacks = OWN_PROXY ? [] : [
     async () => {
       const res = await fetchWithTimeout(PROXY_PRIMARY + enc, FALLBACK_TIMEOUT_MS);
       if (!res.ok) throw new Error(`corsproxy ${res.status}`);
@@ -173,7 +187,9 @@ async function networkFetchFeed(feedUrl) {
     // Proxy returned a Cloudflare challenge / block page — skip to rss2json
     if (looksLikeBlockPage(text)) throw new Error("proxy blocked");
     result = parseRSS(text, feedUrl);
-  } catch {
+  } catch (err) {
+    // rss2json is a third party too, so it is only used when there is no Worker.
+    if (OWN_PROXY) throw err;
     // Fallback: rss2json has publisher relationships that bypass Cloudflare blocks
     result = await fetchViaRss2Json(feedUrl);
   }
@@ -203,7 +219,7 @@ async function fetchViaRss2Json(feedUrl) {
       const audioUrl = enclosure?.type?.startsWith("audio") ? enclosure.link : null;
       return {
         title:         item.title || "Untitled",
-        url:           item.link || "",
+        url:           safeLink(item.link),
         description:   stripHtml(descRaw).slice(0, 400),
         fullText:      decodeHtmlEntities(item.content || item.description || ""),
         date:          normaliseDate(item.pubDate),
@@ -295,9 +311,9 @@ function parseRSSItem(item, isAtom) {
 
     return {
       title:       item.querySelector("title")?.textContent?.trim() || "Untitled",
-      url:         item.querySelector("link[rel=alternate]")?.getAttribute("href")
+      url:         safeLink(item.querySelector("link[rel=alternate]")?.getAttribute("href")
                    || item.querySelector("link:not([rel])")?.getAttribute("href")
-                   || item.querySelector("link")?.textContent?.trim() || "",
+                   || item.querySelector("link")?.textContent),
       description: stripHtml(bodyRaw).slice(0, 400),
       fullText:    decodeHtmlEntities(bodyRaw),
       date:        normaliseDate(item.querySelector("updated, published")?.textContent),
@@ -332,7 +348,7 @@ function parseRSSItem(item, isAtom) {
 
   return {
     title:       item.querySelector("title")?.textContent?.trim() || "Untitled",
-    url:         item.querySelector("link")?.textContent?.trim() || "",
+    url:         safeLink(item.querySelector("link")?.textContent),
     description: (stripHtml(descRaw) || stripHtml(contentEncoded || "")).slice(0, 400),
     fullText:    decodeHtmlEntities(bodyRaw),
     date:        normaliseDate(item.querySelector("pubDate, date")?.textContent),
@@ -428,8 +444,12 @@ function extractItemImage(item) {
 }
 
 // Decodes HTML entities (and drops tags) without altering whitespace or length.
+// Feed HTML is untrusted: parse it in an inert document, where nothing loads or runs.
+// (A detached div in the live document would still fire <img onerror>.)
+let _inertDoc = null;
 function decodeHtmlEntities(html) {
-  const div = document.createElement("div");
+  _inertDoc ||= document.implementation.createHTMLDocument("");
+  const div = _inertDoc.createElement("div");
   div.innerHTML = html || "";
   return div.textContent || "";
 }
@@ -954,12 +974,7 @@ const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || null;
 
 // The Worker's AI routes verify the caller's Supabase session.
 async function workerHeaders() {
-  const h = { "Content-Type": "application/json" };
-  try {
-    const { data } = await supabase.auth.getSession();
-    if (data?.session?.access_token) h.Authorization = `Bearer ${data.session.access_token}`;
-  } catch { /* unauthenticated */ }
-  return h;
+  return { "Content-Type": "application/json", ...(await authHeader()) };
 }
 
 // Summarize via Supabase Edge Function — provider + API keys come from admin panel (app_config / app_secrets).
@@ -972,6 +987,8 @@ export async function summarizeContent(text, title, style = "keypoints") {
     if (error) throw error;
     return data?.summary || "Could not generate summary.";
   } catch (edgeErr) {
+    // Over the daily limit: the Worker shares the same quota, so don't retry there.
+    if (edgeErr?.context?.status === 429) return "AI summarization limit reached for today. Try again tomorrow.";
     // Fallback: Cloudflare Worker (uses its own secret store, not admin panel keys)
     if (WORKER_BASE) {
       try {
@@ -986,7 +1003,7 @@ export async function summarizeContent(text, title, style = "keypoints") {
       } catch { /* fall through */ }
     }
     console.error("Summarization error:", edgeErr);
-    return "Summarization failed. Please try again.";
+    return "AI summarization failed. Please try again.";
   }
 }
 

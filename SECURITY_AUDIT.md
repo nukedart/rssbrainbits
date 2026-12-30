@@ -3,7 +3,7 @@
 **Date:** 2026-06-26  
 **Auditor:** Claude Code / Sonnet  
 **Severity Level:** Medium  
-**Status:** Issues found requiring remediation
+**Status:** Addressed in code 2026-12-30; live rollout steps in `docs/SECURITY_ROLLOUT.md`
 
 ---
 

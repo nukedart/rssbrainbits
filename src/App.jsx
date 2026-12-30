@@ -33,6 +33,7 @@ const ManageFeedsPage = lazy(() => lazySecondary().then(m => ({ default: m.Manag
 const HistoryPage = lazy(() => lazySecondary().then(m => ({ default: m.HistoryPage })));
 
 // ── Lazy modals/overlays — only load when first opened ────────
+import WriteErrorToast from "./components/WriteErrorToast";
 const PWAInstallBanner = lazy(() => import("./components/PWAInstallBanner"));
 const SmartFeedModal = lazy(() => import("./components/SmartFeedModal"));
 const FolderModal    = lazy(() => import("./components/FolderModal"));
@@ -496,6 +497,7 @@ function AppShell() {
         </Suspense>
       )}
 
+      <WriteErrorToast />
       <Suspense fallback={null}><PWAInstallBanner /></Suspense>
 
       {editingFolder && (

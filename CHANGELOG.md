@@ -3,6 +3,18 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+## [Unreleased]
+
+- [Security] Admin rights and plan come only from app_metadata; users could previously grant themselves both (needs migration 20261228000001 and redeployed functions)
+- [Security] Free-plan limits (10 feeds, 2 folders, 3 smart feeds, 5 AI summaries a day) are now enforced by the server, plus a daily ceiling on all AI calls; usage counts can't be reset or raised for another user
+- [Security] The feed proxy needs a signed-in user, re-checks every redirect, only returns feed, page and data content, and caps response size
+- [Security] With the Worker configured, feed addresses are no longer sent to third-party proxies; some sites that block Cloudflare may stop loading
+- [Security] Feed HTML is decoded in an inert document, and non-web feed links are dropped
+- [Security] Build tools upgraded (vite 8, vitest 5, lighthouse 13); npm audit is clean
+- [Fix] A failed save or delete now shows a message instead of looking like it worked, including account data deletion
+- [Fix] Stripe webhook finds paying users beyond the first page; billing portal reads the customer ID where the webhook saves it
+- [Security] Deploys run the tests first; the automated improvement commands open pull requests instead of pushing live
+
 ## [2.1.11] — 2026-12-27 00:09
 
 - [Feature] "Load full article" button in the reader when only the feed's version is showing, with a message if the site gives nothing more

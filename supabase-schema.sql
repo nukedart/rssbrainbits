@@ -199,10 +199,10 @@ ALTER TABLE smart_feeds ADD COLUMN IF NOT EXISTS feed_ids TEXT[] DEFAULT NULL;
 -- ============================================================
 -- Subscriptions / Plan tier
 -- Set plan via Supabase dashboard: Auth → Users → Edit → Raw meta
---   raw_user_meta_data: {"plan": "pro"}
+--   raw_app_meta_data: {"plan": "pro"}
 -- Or via SQL:
 --   UPDATE auth.users
---   SET raw_user_meta_data = raw_user_meta_data || '{"plan":"pro"}'
+--   SET raw_app_meta_data = raw_app_meta_data || '{"plan":"pro"}'
 --   WHERE email = 'user@example.com';
 -- ============================================================
 
