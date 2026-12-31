@@ -3,6 +3,9 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
+- [Security] Delete account now runs on the server and removes the sign-in record and all user data
+- [Security] summarize and admin-stats only accept browser requests from the app's own address
+- [Security] AI routes on the Worker are limited to 30 requests a minute per user
 ## [Unreleased]
 
 - [Security] Admin rights and plan come only from app_metadata; users could previously grant themselves both (needs migration 20261228000001 and redeployed functions)

@@ -1948,21 +1948,11 @@ function DataPrivacyCard({ T, user }) {
     if (deleteConfirm.toLowerCase() !== "delete my account") return;
     setDeleting(true);
     try {
-      // Delete all user data first (RLS cascade handles most, but explicit for safety)
-      const results = await Promise.all([
-        supabase.from("history").delete().eq("user_id", user.id),
-        supabase.from("saved").delete().eq("user_id", user.id),
-        supabase.from("highlights").delete().eq("user_id", user.id),
-        supabase.from("article_tags").delete().eq("user_id", user.id),
-        supabase.from("read_items").delete().eq("user_id", user.id),
-        supabase.from("feeds").delete().eq("user_id", user.id),
-        supabase.from("smart_feeds").delete().eq("user_id", user.id),
-        supabase.from("feed_folders").delete().eq("user_id", user.id),
-      ]);
-      // supabase-js reports failures in the result instead of throwing
-      const failed = results.find(r => r.error);
-      if (failed) throw failed.error;
+      // Server-side function removes all user data and the sign-in record
+      const { error } = await supabase.functions.invoke("delete-account");
+      if (error) throw error;
       await supabase.auth.signOut();
+      try { localStorage.clear(); } catch { /* storage blocked */ }
       window.location.reload();
     } catch (e) { setMsg("Deletion failed: " + e.message); setDeleting(false); }
   }

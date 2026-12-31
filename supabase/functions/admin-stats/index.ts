@@ -11,10 +11,16 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, content-type",
-};
+const ALLOWED_ORIGINS = ["https://rss.brainbits.us", "http://localhost:5173"];
+
+function CORS(req: Request) {
+  const origin = req.headers.get("Origin") ?? "";
+  return {
+    "Access-Control-Allow-Origin": ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
+    "Access-Control-Allow-Headers": "authorization, content-type",
+    "Vary": "Origin",
+  };
+}
 
 const adminClient = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -24,14 +30,14 @@ const adminClient = createClient(
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response("ok", { headers: CORS });
+    return new Response("ok", { headers: CORS(req) });
   }
 
   // ── Auth gate: must be a logged-in admin ───────────────────
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
-      status: 401, headers: { ...CORS, "Content-Type": "application/json" },
+      status: 401, headers: { ...CORS(req), "Content-Type": "application/json" },
     });
   }
 
@@ -39,13 +45,13 @@ Deno.serve(async (req) => {
   const { data: { user }, error: authError } = await adminClient.auth.getUser(token);
   if (authError || !user) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), {
-      status: 401, headers: { ...CORS, "Content-Type": "application/json" },
+      status: 401, headers: { ...CORS(req), "Content-Type": "application/json" },
     });
   }
 
   if (user.app_metadata?.is_admin !== true) {
     return new Response(JSON.stringify({ error: "Forbidden" }), {
-      status: 403, headers: { ...CORS, "Content-Type": "application/json" },
+      status: 403, headers: { ...CORS(req), "Content-Type": "application/json" },
     });
   }
 
@@ -185,6 +191,6 @@ Deno.serve(async (req) => {
     },
     recentActivity,
   }), {
-    headers: { ...CORS, "Content-Type": "application/json" },
+    headers: { ...CORS(req), "Content-Type": "application/json" },
   });
 });

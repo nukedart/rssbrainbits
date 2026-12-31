@@ -31,15 +31,15 @@ const PROMPTS: Record<string, string> = {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders() });
+    return new Response(null, { headers: corsHeaders(req) });
   }
   if (req.method !== "POST") {
-    return json({ error: "Method not allowed" }, 405);
+    return json(req, { error: "Method not allowed" }, 405);
   }
 
   // ── Verify user is authenticated ─────────────────────────
   const authHeader = req.headers.get("Authorization");
-  if (!authHeader) return json({ error: "Unauthorized" }, 401);
+  if (!authHeader) return json(req, { error: "Unauthorized" }, 401);
 
   const userClient = createClient(
     Deno.env.get("SUPABASE_URL")!,
@@ -47,21 +47,21 @@ Deno.serve(async (req) => {
     { global: { headers: { Authorization: authHeader } } }
   );
   const { data: { user }, error: authError } = await userClient.auth.getUser();
-  if (authError || !user) return json({ error: "Invalid session" }, 401);
+  if (authError || !user) return json(req, { error: "Invalid session" }, 401);
 
   // ── Parse request ────────────────────────────────────────
   let body: { text?: string; title?: string; style?: string; provider?: string };
-  try { body = await req.json(); } catch { return json({ error: "Invalid JSON" }, 400); }
+  try { body = await req.json(); } catch { return json(req, { error: "Invalid JSON" }, 400); }
 
   const { text, title, style = "keypoints" } = body;
-  if (typeof text !== "string" || !text) return json({ error: "Missing 'text' field" }, 400);
+  if (typeof text !== "string" || !text) return json(req, { error: "Missing 'text' field" }, 400);
 
   // ── Server-side daily ceiling ────────────────────────────
   const { data: allowed, error: quotaError } = await userClient.rpc("consume_ai_quota", {
     p_summary: style !== "morning_brief",
   });
-  if (quotaError) return json({ error: "Usage check failed" }, 503);
-  if (!allowed) return json({ error: "Daily AI limit reached. Try again tomorrow." }, 429);
+  if (quotaError) return json(req, { error: "Usage check failed" }, 503);
+  if (!allowed) return json(req, { error: "Daily AI limit reached. Try again tomorrow." }, 429);
 
   // ── Resolve provider (request → app_config → default) ────
   let provider = body.provider;
@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
   const apiKey = secretRow?.value || Deno.env.get(envKey);
 
   if (!apiKey) {
-    return json({ error: `${envKey} not configured. Add it in the Admin panel → AI Settings.` }, 500);
+    return json(req, { error: `${envKey} not configured. Add it in the Admin panel → AI Settings.` }, 500);
   }
 
   const prompt    = PROMPTS[style] || PROMPTS.keypoints;
@@ -102,7 +102,7 @@ Deno.serve(async (req) => {
         }),
       });
       const data = await res.json();
-      if (!res.ok) return json({ error: data.error?.message || "OpenAI error" }, 502);
+      if (!res.ok) return json(req, { error: data.error?.message || "OpenAI error" }, 502);
       summary = data.choices?.[0]?.message?.content || "Could not generate summary.";
     } else {
       const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -119,7 +119,7 @@ Deno.serve(async (req) => {
         }),
       });
       const data = await res.json();
-      if (!res.ok) return json({ error: data.error?.message || "Anthropic error" }, 502);
+      if (!res.ok) return json(req, { error: data.error?.message || "Anthropic error" }, 502);
       summary = data.content?.[0]?.text || "Could not generate summary.";
     }
 
@@ -137,22 +137,26 @@ Deno.serve(async (req) => {
       } catch { /* usage tracking is non-critical */ }
     })();
 
-    return json({ summary });
+    return json(req, { summary });
   } catch (err) {
-    return json({ error: `Summarization failed: ${(err as Error).message}` }, 502);
+    return json(req, { error: `Summarization failed: ${(err as Error).message}` }, 502);
   }
 });
 
-function json(data: unknown, status = 200) {
+function json(req: Request, data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...corsHeaders(), "Content-Type": "application/json" },
+    headers: { ...corsHeaders(req), "Content-Type": "application/json" },
   });
 }
 
-function corsHeaders() {
+const ALLOWED_ORIGINS = ["https://rss.brainbits.us", "http://localhost:5173"];
+
+function corsHeaders(req: Request) {
+  const origin = req.headers.get("Origin") ?? "";
   return {
-    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Origin": ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
+    "Vary": "Origin",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization, apikey, x-client-info",
   };

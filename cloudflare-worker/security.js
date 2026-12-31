@@ -105,3 +105,13 @@ export async function fetchPublic(url, init = {}, fetchImpl = fetch, maxHops = 5
   }
   throw new Error("Too many redirects");
 }
+
+// Per-user burst limit on top of the daily quota. Best-effort: each Worker isolate counts on its own.
+const hits = new Map();
+
+export function rateLimited(token, now = Date.now(), max = 30, windowMs = 60_000) {
+  const recent = (hits.get(token) || []).filter((t) => now - t < windowMs);
+  recent.push(now);
+  hits.set(token, recent);
+  return recent.length > max;
+}

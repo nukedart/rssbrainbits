@@ -24,7 +24,7 @@
  * in your GitHub repo secrets and .env.local
  */
 
-import { isPrivateHost, authenticate, authenticateCached, consumeQuota, fetchPublic, isAllowedContent } from "./security.js";
+import { isPrivateHost, authenticate, authenticateCached, consumeQuota, fetchPublic, isAllowedContent, rateLimited } from "./security.js";
 
 const ALLOWED_ORIGIN = "https://rss.brainbits.us"; // your app domain
 const ALLOWED_ORIGINS = [ALLOWED_ORIGIN, "http://localhost:5173", "http://localhost:4173"];
@@ -43,6 +43,10 @@ export default {
     // ── AI routes require a signed-in Feedbox user ───────────
     if (request.method === "POST" && ["/summarize", "/ask", "/tags"].includes(url.pathname)) {
       let auth = await authenticate(request, env);
+      // Checked before the quota so a burst does not use up the day's allowance.
+      if (auth.ok && rateLimited(request.headers.get("Authorization"))) {
+        auth = { ok: false, status: 429, error: "Too many requests. Try again in a minute." };
+      }
       if (auth.ok) auth = await consumeQuota(request, env, fetch, url.pathname === "/summarize");
       if (!auth.ok) {
         return new Response(JSON.stringify({ error: auth.error }), {

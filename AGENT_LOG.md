@@ -74,3 +74,4 @@ Each row is one `/iterate` run. Token costs are for the full Claude Code session
 | 2026-12-18 | v[next] | Feature | Nested slash tags; unit tests for supabase.js and fetchers.js | `tags.js`, `CardsPage.jsx`, `supabase.js:157` | — |
 | 2026-12-19 | v2.1.11 | Feature | Load full article button in reader | `ContentViewer.jsx`, `fetchers.js:444` | — |
 | 2026-12-30 | v[next] | Security | Fix review + audit findings: admin escalation, server-side limits, proxy sign-in, write errors, deps, CI | `20261228000001_security_hardening.sql`, `worker.js`, `supabase.js` | — |
+| 2026-12-30 | v[next] | [Security] | Bring live-only changes (delete-account, app-origin CORS, client_errors, rate limit) into the repo | `supabase/functions/delete-account/index.ts` | — |
