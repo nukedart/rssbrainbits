@@ -3,7 +3,7 @@
 All notable changes documented here.
 Format: `## [Unreleased]
 
-## [Unreleased]
+## [2.1.12] — 2026-12-31 23:24
 
 - [Security] Delete account now runs on the server and removes the sign-in record and all user data
 - [Security] summarize and admin-stats only accept browser requests from the app's own address
